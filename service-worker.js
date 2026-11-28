@@ -1,4 +1,4 @@
-const CACHE_NAME = 'balaji-sugandhalay-pwa-v7';
+const CACHE_NAME = 'balaji-sugandhalay-pwa-v9';
 const ASSETS = [
   './',
   './index.html',
