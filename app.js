@@ -5,13 +5,13 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-// Category Default Product Images Map
 const CATEGORY_IMAGES = {
   Agarbatti: './img-agarbatti.jpg',
   Dhoop: './img-dhoop.jpg',
   Attar: './img-attar.jpg',
   Camphor: './img-camphor.jpg',
-  Pooja: './img-pooja.jpg'
+  Pooja: './img-pooja.jpg',
+  Kits: './img-pooja.jpg'
 };
 
 function getProductImage(product) {
@@ -20,7 +20,6 @@ function getProductImage(product) {
   return CATEGORY_IMAGES[cat] || './img-pooja.jpg';
 }
 
-// Toast Notification Helper
 function showToast(msg, type = 'info') {
   const container = document.getElementById('toast-container');
   if (!container) return;
@@ -36,7 +35,6 @@ function showToast(msg, type = 'info') {
   }, 2600);
 }
 
-// Crisp Scanner Beep Sound
 function playScanBeep() {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -57,7 +55,6 @@ function playScanBeep() {
   } catch (e) {}
 }
 
-// Divine Temple Bell Chime Synthesizer
 function playDivineChime() {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -105,44 +102,166 @@ function dismissSplash() {
   splash.classList.add('fade-out');
 }
 
-const StorageDB = {
-  getProducts() {
-    const data = localStorage.getItem('bs_products');
-    if (!data) {
-      const defaults = [
-        { id: 1, barcode: '101', name: 'Balaji Chandan Agarbatti 250g', category: 'Agarbatti', price: 130, stock: 45, image: './img-agarbatti.jpg' },
-        { id: 2, barcode: '102', name: 'Zed Black Rose Agarbatti 120g', category: 'Agarbatti', price: 70, stock: 60, image: './img-agarbatti.jpg' },
-        { id: 3, barcode: '103', name: 'Pure Sandalwood Attar 10ml', category: 'Attar', price: 320, stock: 15, image: './img-attar.jpg' },
-        { id: 4, barcode: '104', name: 'Shahi Gulab Dhoop Cones (30 pcs)', category: 'Dhoop', price: 90, stock: 35, image: './img-dhoop.jpg' },
-        { id: 5, barcode: '105', name: 'Mangaldeep Camphor Tablets 100g', category: 'Camphor', price: 85, stock: 50, image: './img-camphor.jpg' },
-        { id: 6, barcode: '106', name: 'Pure Cow Ghee Diya Wicks (Pack of 50)', category: 'Pooja', price: 160, stock: 30, image: './img-pooja.jpg' },
-        { id: 7, barcode: '107', name: 'Sambrani Loban Dhoop Cups (12 pcs)', category: 'Dhoop', price: 110, stock: 40, image: './img-dhoop.jpg' },
-        { id: 8, barcode: '108', name: 'Ashtagandha Chandan & Kumkum Pack', category: 'Pooja', price: 65, stock: 55, image: './img-pooja.jpg' }
-      ];
-      localStorage.setItem('bs_products', JSON.stringify(defaults));
-      return defaults;
+// =========================================================================
+// INDEXEDDB + SYNCHRONOUS IN-MEMORY CACHE FOR INSTANT OFFLINE POS
+// =========================================================================
+const IDB_NAME = 'BalajiSugandhalayDB';
+const IDB_VERSION = 1;
+const IDB_STORE = 'kv_store';
+let idbInstance = null;
+
+const AppState = {
+  products: [],
+  kits: [],
+  sales: [],
+  customers: [],
+  settings: {
+    shopName: 'BALAJI SUGANDHALAY',
+    tagline: 'Pooja Samagri • Attar • Agarbatti',
+    phone: '',
+    address: '',
+    gstin: '',
+    upiId: 'balajisugandhalay@upi',
+    footerNote: '॥ श्री बालाजी प्रसन्न ॥ Thank You! Visit Again'
+  }
+};
+
+function openIDB() {
+  return new Promise((resolve) => {
+    if (!window.indexedDB) return resolve(null);
+    const req = indexedDB.open(IDB_NAME, IDB_VERSION);
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains(IDB_STORE)) {
+        db.createObjectStore(IDB_STORE);
+      }
+    };
+    req.onsuccess = (e) => {
+      idbInstance = e.target.result;
+      resolve(idbInstance);
+    };
+    req.onerror = () => resolve(null);
+  });
+}
+
+function idbGet(key) {
+  return new Promise((resolve) => {
+    if (!idbInstance) {
+      const raw = localStorage.getItem('bs_idb_' + key);
+      return resolve(raw ? JSON.parse(raw) : null);
     }
-    const parsed = JSON.parse(data);
-    // Backfill default category image for existing items without an image
-    return parsed.map(p => ({ ...p, image: p.image || getProductImage(p) }));
+    const tx = idbInstance.transaction(IDB_STORE, 'readonly');
+    const store = tx.objectStore(IDB_STORE);
+    const req = store.get(key);
+    req.onsuccess = () => resolve(req.result !== undefined ? req.result : null);
+    req.onerror = () => resolve(null);
+  });
+}
+
+function idbSet(key, val) {
+  try { localStorage.setItem('bs_idb_' + key, JSON.stringify(val)); } catch (e) {}
+  if (!idbInstance) return;
+  try {
+    const tx = idbInstance.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).put(val, key);
+  } catch (e) {}
+}
+
+const DEFAULT_PRODUCTS = [
+  { id: 1, barcode: '101', name: 'Balaji Chandan Agarbatti 250g', category: 'Agarbatti', aroma: 'Pure Sandalwood (Calm)', price: 130, stock: 45, image: './img-agarbatti.jpg' },
+  { id: 2, barcode: '102', name: 'Zed Black Rose Agarbatti 120g', category: 'Agarbatti', aroma: 'Damask Rose (Devotion)', price: 70, stock: 60, image: './img-agarbatti.jpg' },
+  { id: 3, barcode: '103', name: 'Pure Sandalwood Attar 10ml', category: 'Attar', aroma: 'Mysore Chandan (Cooling)', price: 320, stock: 15, image: './img-attar.jpg' },
+  { id: 4, barcode: '104', name: 'Shahi Gulab Dhoop Cones (30 pcs)', category: 'Dhoop', aroma: 'Royal Gulab & Guggul', price: 90, stock: 35, image: './img-dhoop.jpg' },
+  { id: 5, barcode: '105', name: 'Mangaldeep Camphor Tablets 100g', category: 'Camphor', aroma: 'Bhimseni Kapoor (Purifying)', price: 85, stock: 50, image: './img-camphor.jpg' },
+  { id: 6, barcode: '106', name: 'Pure Cow Ghee Diya Wicks (50 pcs)', category: 'Pooja', aroma: 'Desi Cow Ghee', price: 160, stock: 30, image: './img-pooja.jpg' },
+  { id: 7, barcode: '107', name: 'Sambrani Loban Dhoop Cups (12 pcs)', category: 'Dhoop', aroma: 'Benzoin Loban (Cleansing)', price: 110, stock: 40, image: './img-dhoop.jpg' },
+  { id: 8, barcode: '108', name: 'Ashtagandha Chandan & Kumkum Pack', category: 'Pooja', aroma: 'Herbal Tilak & Kesar', price: 65, stock: 55, image: './img-pooja.jpg' }
+];
+
+const DEFAULT_KITS = [
+  {
+    id: 501,
+    barcode: 'KIT-101',
+    name: 'Satyanarayan Pooja Complete Kit',
+    price: 399,
+    image: './img-pooja.jpg',
+    items: [
+      { productId: 1, qty: 1 },
+      { productId: 5, qty: 1 },
+      { productId: 6, qty: 1 },
+      { productId: 8, qty: 1 }
+    ]
   },
-  saveProducts(products) { localStorage.setItem('bs_products', JSON.stringify(products)); },
-  getSales() { return JSON.parse(localStorage.getItem('bs_sales') || '[]'); },
-  saveSales(sales) { localStorage.setItem('bs_sales', JSON.stringify(sales)); },
-  getCustomers() { return JSON.parse(localStorage.getItem('bs_customers') || '[]'); },
-  saveCustomers(customers) { localStorage.setItem('bs_customers', JSON.stringify(customers)); },
-  getSettings() {
-    return JSON.parse(localStorage.getItem('bs_settings') || JSON.stringify({
-      shopName: 'BALAJI SUGANDHALAY',
-      tagline: 'Pooja Samagri • Attar • Agarbatti',
-      phone: '',
-      address: '',
-      gstin: '',
-      upiId: 'balajisugandhalay@upi',
-      footerNote: '॥ श्री बालाजी प्रसन्न ॥ Thank You! Visit Again'
-    }));
+  {
+    id: 502,
+    barcode: 'KIT-102',
+    name: 'Daily Morning Abhishek & Aarti Combo',
+    price: 250,
+    image: './img-agarbatti.jpg',
+    items: [
+      { productId: 1, qty: 1 },
+      { productId: 4, qty: 1 },
+      { productId: 5, qty: 1 }
+    ]
   },
-  saveSettings(settings) { localStorage.setItem('bs_settings', JSON.stringify(settings)); }
+  {
+    id: 503,
+    barcode: 'KIT-103',
+    name: 'Griha Pravesh & Vastu Shuddhi Box',
+    price: 499,
+    image: './img-dhoop.jpg',
+    items: [
+      { productId: 7, qty: 2 },
+      { productId: 5, qty: 1 },
+      { productId: 6, qty: 1 },
+      { productId: 8, qty: 1 }
+    ]
+  }
+];
+
+async function initDatabase() {
+  await openIDB();
+  const savedProducts = await idbGet('products');
+  const savedKits = await idbGet('kits');
+  const savedSales = await idbGet('sales');
+  const savedCustomers = await idbGet('customers');
+  const savedSettings = await idbGet('settings');
+
+  // Migrate from v11 localStorage if present and IDB is empty
+  const legacyProducts = localStorage.getItem('bs_products');
+  if (savedProducts && savedProducts.length > 0) {
+    AppState.products = savedProducts.map(p => ({ ...p, image: p.image || getProductImage(p) }));
+  } else if (legacyProducts) {
+    AppState.products = JSON.parse(legacyProducts).map(p => ({ ...p, image: p.image || getProductImage(p) }));
+    idbSet('products', AppState.products);
+  } else {
+    AppState.products = DEFAULT_PRODUCTS;
+    idbSet('products', AppState.products);
+  }
+
+  if (savedKits && savedKits.length > 0) {
+    AppState.kits = savedKits;
+  } else {
+    AppState.kits = DEFAULT_KITS;
+    idbSet('kits', AppState.kits);
+  }
+
+  AppState.sales = savedSales || JSON.parse(localStorage.getItem('bs_sales') || '[]');
+  AppState.customers = savedCustomers || JSON.parse(localStorage.getItem('bs_customers') || '[]');
+  if (savedSettings) AppState.settings = { ...AppState.settings, ...savedSettings };
+}
+
+const StorageDB = {
+  getProducts() { return AppState.products; },
+  saveProducts(products) { AppState.products = products; idbSet('products', products); },
+  getKits() { return AppState.kits; },
+  saveKits(kits) { AppState.kits = kits; idbSet('kits', kits); },
+  getSales() { return AppState.sales; },
+  saveSales(sales) { AppState.sales = sales; idbSet('sales', sales); },
+  getCustomers() { return AppState.customers; },
+  saveCustomers(customers) { AppState.customers = customers; idbSet('customers', customers); },
+  getSettings() { return AppState.settings; },
+  saveSettings(settings) { AppState.settings = settings; idbSet('settings', settings); }
 };
 
 let cart = [];
@@ -154,12 +273,16 @@ let searchQuery = '';
 let selectedPayMode = 'CASH';
 let html5QrScanner = null;
 let isScanning = false;
+let continuousScanMode = false;
+let lastScanTimestamp = 0;
+let lastScannedCode = '';
 let torchOn = false;
 let deferredPrompt = null;
 let activeScanTarget = null;
 let showLowStockOnly = false;
 let lastCompletedSale = null;
 let receiptPaperSize = '80mm';
+let pendingProductPhotoDataUrl = '';
 
 function toggleSidebar() {
   const sidebar = document.getElementById('sidebar');
@@ -193,7 +316,7 @@ window.addEventListener('beforeinstallprompt', (e) => {
   if (btn) btn.style.display = 'flex';
 });
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   if (localStorage.getItem('bs_theme') === 'dark') {
     document.body.classList.add('dark-mode');
     const mBtn = document.getElementById('mobile-theme-btn');
@@ -204,6 +327,8 @@ document.addEventListener('DOMContentLoaded', () => {
   initSplashParticles();
   playDivineChime();
   setTimeout(dismissSplash, 2600);
+
+  await initDatabase();
 
   const btn = document.getElementById('btn-install');
   if (btn) {
@@ -225,23 +350,27 @@ function renderCurrentView() {
   });
   if (currentView === 'billing') renderBilling();
   else if (currentView === 'inventory') renderInventory();
+  else if (currentView === 'fragrance') renderFragranceGuide();
   else if (currentView === 'analytics') renderAnalytics();
   else if (currentView === 'customers') renderCustomers();
   else if (currentView === 'backup') renderBackup();
 }
 
-// BILLING / POS VIEW
+// =========================================================================
+// BILLING / POS VIEW (With One-Tap Pooja Kits + Visual Product Cards)
+// =========================================================================
 function renderBilling() {
   const container = document.getElementById('view-container');
   container.innerHTML = `
     <div class="pos-screen">
       <div class="pos-left">
         <div class="search-bar-row">
-          <input type="text" id="barcode-input" class="search-input" placeholder="Search item name or scan barcode (e.g. 101)..." value="${searchQuery}" autofocus>
+          <input type="text" id="barcode-input" class="search-input" placeholder="Search item, fragrance, kit or scan barcode..." value="${searchQuery}" autofocus>
           <button class="btn-scan" onclick="openScanner('pos')">📷 Scan</button>
         </div>
         <div class="category-pills">
           <button class="pill-btn ${selectedCategory==='ALL'?'active':''}" onclick="filterItems('ALL', this)">All</button>
+          <button class="pill-btn ${selectedCategory==='Kits'?'active':''}" onclick="filterItems('Kits', this)">🪔 Pooja Kits</button>
           <button class="pill-btn ${selectedCategory==='Agarbatti'?'active':''}" onclick="filterItems('Agarbatti', this)">Agarbatti</button>
           <button class="pill-btn ${selectedCategory==='Dhoop'?'active':''}" onclick="filterItems('Dhoop', this)">Dhoop</button>
           <button class="pill-btn ${selectedCategory==='Attar'?'active':''}" onclick="filterItems('Attar', this)">Attar</button>
@@ -325,53 +454,69 @@ function renderBilling() {
   updateCartUI();
 }
 
-function updateDiscount(val) {
-  discountPercent = Math.min(100, Math.max(0, parseFloat(val) || 0));
-  updateCartUI();
-}
-
-function toggleGst(checked) {
-  includeGst = checked;
-  updateCartUI();
-}
-
-function clearCart() {
-  cart = [];
-  discountPercent = 0;
-  includeGst = false;
-  renderBilling();
-}
+function updateDiscount(val) { discountPercent = Math.min(100, Math.max(0, parseFloat(val) || 0)); updateCartUI(); }
+function toggleGst(checked) { includeGst = checked; updateCartUI(); }
+function clearCart() { cart = []; discountPercent = 0; includeGst = false; renderBilling(); }
 
 function renderQuickGrid() {
   const grid = document.getElementById('quick-product-grid');
   if (!grid) return;
   const products = StorageDB.getProducts();
+  const kits = StorageDB.getKits();
   const q = searchQuery.trim().toLowerCase();
-  const items = products.filter(p => {
-    const matchCat = selectedCategory === 'ALL' || p.category === selectedCategory;
-    const matchQuery = !q || p.name.toLowerCase().includes(q) || String(p.barcode).toLowerCase().includes(q);
-    return matchCat && matchQuery;
-  });
 
-  if (items.length === 0) {
+  let htmlCards = [];
+
+  if (selectedCategory === 'ALL' || selectedCategory === 'Kits') {
+    const matchedKits = kits.filter(k => !q || k.name.toLowerCase().includes(q) || String(k.barcode).toLowerCase().includes(q));
+    matchedKits.forEach(k => {
+      htmlCards.push(`
+        <div class="quick-card kit-card" onclick="addKitById(${k.id})">
+          <div class="quick-card-img-wrap">
+            <img src="${k.image || './img-pooja.jpg'}" alt="${k.name}" class="quick-card-img">
+            <span class="quick-card-cat-tag">🪔 Kit (${k.items.length})</span>
+          </div>
+          <div class="quick-card-title">${k.name}</div>
+          <div class="quick-card-code">#${k.barcode}</div>
+          <div class="quick-card-meta">
+            <span>₹${k.price}</span>
+            <span class="badge badge-success">Bundle</span>
+          </div>
+        </div>
+      `);
+    });
+  }
+
+  if (selectedCategory !== 'Kits') {
+    const items = products.filter(p => {
+      const matchCat = selectedCategory === 'ALL' || p.category === selectedCategory;
+      const matchQuery = !q || p.name.toLowerCase().includes(q) || String(p.barcode).toLowerCase().includes(q) || (p.aroma && p.aroma.toLowerCase().includes(q));
+      return matchCat && matchQuery;
+    });
+    items.forEach(p => {
+      htmlCards.push(`
+        <div class="quick-card" onclick="addItemById(${p.id})">
+          <div class="quick-card-img-wrap">
+            <img src="${getProductImage(p)}" alt="${p.name}" class="quick-card-img" onerror="this.src='./img-pooja.jpg'">
+            <span class="quick-card-cat-tag">${p.category || 'Pooja'}</span>
+          </div>
+          <div class="quick-card-title">${p.name}</div>
+          <div class="quick-card-code">#${p.barcode}</div>
+          <div class="quick-card-meta">
+            <span>₹${p.price}</span>
+            <span class="badge ${p.stock <= 10 ? 'badge-danger' : 'badge-success'}">${p.stock}</span>
+          </div>
+        </div>
+      `);
+    });
+  }
+
+  if (htmlCards.length === 0) {
     grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; color:var(--muted); font-size:0.85rem; padding:14px;">No matching items found. Press Enter or Scan to add new barcode.</div>`;
     return;
   }
 
-  grid.innerHTML = items.map(p => `
-    <div class="quick-card" onclick="addItemById(${p.id})">
-      <div class="quick-card-img-wrap">
-        <img src="${getProductImage(p)}" alt="${p.name}" class="quick-card-img" onerror="this.src='./img-pooja.jpg'">
-        <span class="quick-card-cat-tag">${p.category || 'Pooja'}</span>
-      </div>
-      <div class="quick-card-title">${p.name}</div>
-      <div class="quick-card-code">#${p.barcode}</div>
-      <div class="quick-card-meta">
-        <span>₹${p.price}</span>
-        <span class="badge ${p.stock <= 10 ? 'badge-danger' : 'badge-success'}">${p.stock}</span>
-      </div>
-    </div>
-  `).join('');
+  grid.innerHTML = htmlCards.join('');
 }
 
 function setPayMode(mode, el) {
@@ -394,8 +539,16 @@ function filterItems(cat, el) {
 function addItemById(id) {
   const p = StorageDB.getProducts().find(item => item.id === id);
   if (p) {
-    addToCart(p);
+    addToCart({ id: p.id, name: p.name, price: p.price, image: getProductImage(p), isKit: false });
     showToast(`Added: ${p.name}`, 'success');
+  }
+}
+
+function addKitById(kitId) {
+  const k = StorageDB.getKits().find(item => item.id === kitId);
+  if (k) {
+    addToCart({ id: 'kit-' + k.id, kitId: k.id, name: `🪔 ${k.name}`, price: k.price, image: k.image || './img-pooja.jpg', isKit: true, kitItems: k.items });
+    showToast(`Added Pooja Kit: ${k.name}`, 'success');
   }
 }
 
@@ -403,17 +556,24 @@ function handleScannedOrTypedCode(rawCode) {
   const code = String(rawCode).trim();
   if (!code) return;
   const q = code.toLowerCase();
-  const products = StorageDB.getProducts();
 
+  // Check kits first
+  const k = StorageDB.getKits().find(item => String(item.barcode).trim().toLowerCase() === q);
+  if (k) {
+    addKitById(k.id);
+    return;
+  }
+
+  const products = StorageDB.getProducts();
   let p = products.find(item => String(item.barcode).trim().toLowerCase() === q);
   if (!p) {
     p = products.find(item => item.name.toLowerCase().includes(q) || String(item.barcode).toLowerCase().includes(q));
   }
 
   if (p) {
-    addToCart(p);
-    showToast(`Added: ${p.name} (₹${p.price})`, 'success');
+    addItemById(p.id);
   } else {
+    if (continuousScanMode) closeScanner();
     openQuickAddModal(code);
   }
 }
@@ -424,6 +584,7 @@ function openQuickAddModal(barcode) {
   document.getElementById('qa-name').value = '';
   document.getElementById('qa-price').value = '';
   document.getElementById('qa-stock').value = '25';
+  document.getElementById('qa-aroma').value = '';
   document.getElementById('quick-add-modal').classList.add('active');
   setTimeout(() => document.getElementById('qa-name').focus(), 100);
 }
@@ -436,6 +597,7 @@ window.saveQuickAddProduct = () => {
   const category = document.getElementById('qa-category').value;
   const price = parseFloat(document.getElementById('qa-price').value) || 0;
   const stock = parseInt(document.getElementById('qa-stock').value, 10) || 0;
+  const aroma = document.getElementById('qa-aroma').value.trim();
 
   if (!name || price <= 0) {
     showToast('Please enter product name and valid price', 'error');
@@ -448,6 +610,7 @@ window.saveQuickAddProduct = () => {
     barcode,
     name,
     category,
+    aroma,
     price,
     stock,
     image: CATEGORY_IMAGES[category] || './img-pooja.jpg'
@@ -455,15 +618,14 @@ window.saveQuickAddProduct = () => {
   products.push(newProd);
   StorageDB.saveProducts(products);
   closeQuickAddModal();
-  addToCart(newProd);
+  addItemById(newProd.id);
   renderQuickGrid();
-  showToast(`Saved & Added: ${name}`, 'success');
 };
 
-function addToCart(p) {
-  const existing = cart.find(i => i.id === p.id);
+function addToCart(entry) {
+  const existing = cart.find(i => String(i.id) === String(entry.id));
   if (existing) existing.qty += 1;
-  else cart.push({ id: p.id, name: p.name, price: p.price, qty: 1, image: getProductImage(p) });
+  else cart.push({ ...entry, qty: 1 });
   updateCartUI();
 }
 
@@ -480,14 +642,17 @@ function updateCartUI() {
   const tbody = document.getElementById('cart-rows');
   if (!tbody) return;
   if (cart.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:28px;">Tap any product card above or scan barcode to start billing.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:28px;">Tap any product or Pooja Kit above, or scan barcode to start billing.</td></tr>`;
   } else {
     tbody.innerHTML = cart.map((i, idx) => `
       <tr>
         <td>
           <div style="display:flex; align-items:center; gap:8px;">
             <img src="${i.image || './img-pooja.jpg'}" alt="" style="width:30px; height:30px; border-radius:6px; object-fit:cover; flex-shrink:0;">
-            <strong>${i.name}</strong>
+            <div>
+              <strong>${i.name}</strong>
+              ${i.isKit ? `<div style="font-size:0.7rem; color:var(--muted);">Auto-deducts ${i.kitItems.length} kit items</div>` : ''}
+            </div>
           </div>
         </td>
         <td>
@@ -522,7 +687,9 @@ window.stepCartQty = (idx, delta) => {
 };
 window.removeCartItem = (idx) => { cart.splice(idx, 1); updateCartUI(); };
 
-// 1D BARCODE + 2D QR SCANNER
+// =========================================================================
+// 1D BARCODE + 2D QR SCANNER WITH CONTINUOUS RAPID SCAN MODE
+// =========================================================================
 function getSupportedBarcodeFormats() {
   if (typeof Html5QrcodeSupportedFormats === 'undefined') return undefined;
   return [
@@ -554,27 +721,49 @@ function getScannerConfig() {
   };
 }
 
+window.toggleContinuousScan = (checked) => {
+  continuousScanMode = checked;
+  showToast(checked ? 'Continuous Rapid Scan ON' : 'Single-Item Scan Mode', 'info');
+};
+
 function handleDecodedSuccess(decodedText) {
   const cleanCode = String(decodedText || '').trim();
   if (!cleanCode) return;
+
+  const now = Date.now();
+  // 1.3s cooldown prevents accidental duplicate double-scans of the same barcode in continuous mode
+  if (cleanCode === lastScannedCode && (now - lastScanTimestamp) < 1300) return;
+  lastScannedCode = cleanCode;
+  lastScanTimestamp = now;
+
   playScanBeep();
   const target = activeScanTarget;
-  closeScanner();
 
   if (target === 'inventory') {
+    closeScanner();
     const barcodeField = document.getElementById('new-prod-barcode');
     if (barcodeField) barcodeField.value = cleanCode;
     showToast(`Barcode captured: ${cleanCode}`, 'success');
-  } else {
-    handleScannedOrTypedCode(cleanCode);
+    return;
   }
+
+  if (!continuousScanMode) {
+    closeScanner();
+  } else {
+    const statusEl = document.getElementById('scanner-status');
+    if (statusEl) statusEl.textContent = `Scanned #${cleanCode} — ready for next item...`;
+  }
+  handleScannedOrTypedCode(cleanCode);
 }
 
 window.openScanner = async (target = 'pos') => {
   activeScanTarget = target;
   torchOn = false;
+  lastScannedCode = '';
   document.getElementById('scanner-modal').classList.add('active');
   document.getElementById('manual-barcode-entry').value = '';
+  const contWrap = document.getElementById('continuous-scan-wrap');
+  if (contWrap) contWrap.style.display = target === 'pos' ? 'flex' : 'none';
   const statusEl = document.getElementById('scanner-status');
   statusEl.textContent = 'Requesting camera permission...';
 
@@ -714,9 +903,7 @@ window.showUpiQr = () => {
 window.closeUpiModal = () => document.getElementById('upi-modal').classList.remove('active');
 window.confirmUpiPayment = () => { closeUpiModal(); proceedCheckout(); };
 
-// =========================================================================
-// IMPROVED THERMAL RECEIPT GENERATOR, PREVIEW & PRINT SYSTEM
-// =========================================================================
+// THERMAL RECEIPT & CHECKOUT
 function buildThermalReceiptHtml(sale) {
   const settings = StorageDB.getSettings();
   const totalQty = sale.items.reduce((sum, i) => sum + i.qty, 0);
@@ -769,16 +956,8 @@ function buildThermalReceiptHtml(sale) {
         <span>Items: ${sale.items.length} (Qty: ${totalQty})</span>
         <span>Subtotal: ₹${Number(sale.subtotal || sale.total).toFixed(2)}</span>
       </div>
-      ${sale.discount > 0 ? `
-      <div style="display:flex; justify-content:space-between;">
-        <span>Discount Savings:</span>
-        <span>-₹${Number(sale.discount).toFixed(2)}</span>
-      </div>` : ''}
-      ${sale.gst > 0 ? `
-      <div style="display:flex; justify-content:space-between;">
-        <span>GST (5%):</span>
-        <span>+₹${Number(sale.gst).toFixed(2)}</span>
-      </div>` : ''}
+      ${sale.discount > 0 ? `<div style="display:flex; justify-content:space-between;"><span>Discount Savings:</span><span>-₹${Number(sale.discount).toFixed(2)}</span></div>` : ''}
+      ${sale.gst > 0 ? `<div style="display:flex; justify-content:space-between;"><span>GST (5%):</span><span>+₹${Number(sale.gst).toFixed(2)}</span></div>` : ''}
       <div style="display:flex; justify-content:space-between; font-size:14px; font-weight:900; border-top:1.5px solid #000; border-bottom:1.5px solid #000; padding:5px 0; margin:5px 0;">
         <span>GRAND TOTAL</span>
         <span>₹${Number(sale.total).toFixed(2)}</span>
@@ -819,16 +998,28 @@ function proceedCheckout() {
   StorageDB.saveSales(sales);
   lastCompletedSale = saleRecord;
 
+  // Deduct stock for individual products AND component products inside Pooja Kits
   cart.forEach(item => {
-    const p = products.find(prod => prod.id === item.id);
-    if (p) p.stock = Math.max(0, p.stock - item.qty);
+    if (item.isKit && Array.isArray(item.kitItems)) {
+      item.kitItems.forEach(comp => {
+        const p = products.find(prod => prod.id === comp.productId);
+        if (p) p.stock = Math.max(0, p.stock - (comp.qty * item.qty));
+      });
+    } else {
+      const p = products.find(prod => prod.id === item.id);
+      if (p) p.stock = Math.max(0, p.stock - item.qty);
+    }
   });
   StorageDB.saveProducts(products);
 
   if (selectedPayMode === 'UDHAAR') {
     const existingCust = customers.find(c => c.name.toLowerCase() === custName.toLowerCase());
-    if (existingCust) existingCust.balance += total;
-    else customers.push({ id: Date.now(), name: custName, balance: total });
+    if (existingCust) {
+      existingCust.balance += total;
+      existingCust.lastPurchase = new Date().toISOString();
+    } else {
+      customers.push({ id: Date.now(), name: custName, balance: total, lastPurchase: new Date().toISOString() });
+    }
     StorageDB.saveCustomers(customers);
   }
 
@@ -851,9 +1042,7 @@ window.openReceiptPreview = (sale, autoPrint = false) => {
   printArea.innerHTML = html;
   setReceiptPaper(receiptPaperSize);
   document.getElementById('receipt-modal').classList.add('active');
-  if (autoPrint) {
-    setTimeout(() => window.print(), 250);
-  }
+  if (autoPrint) setTimeout(() => window.print(), 250);
 };
 
 window.closeReceiptModal = () => document.getElementById('receipt-modal').classList.remove('active');
@@ -881,9 +1070,7 @@ window.setReceiptPaper = (size) => {
   }
 };
 
-window.triggerSystemPrint = () => {
-  window.print();
-};
+window.triggerSystemPrint = () => window.print();
 
 window.shareReceiptWhatsApp = () => {
   if (!lastCompletedSale) return;
@@ -903,9 +1090,12 @@ window.shareReceiptWhatsApp = () => {
   window.open(`https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`, '_blank');
 };
 
-// INVENTORY VIEW (With Default & Custom Product Thumbnails)
+// =========================================================================
+// INVENTORY & POOJA KIT BUILDER VIEW (With Custom SKU Photo Compression)
+// =========================================================================
 function renderInventory() {
   const allProducts = StorageDB.getProducts();
+  const kits = StorageDB.getKits();
   const products = showLowStockOnly ? allProducts.filter(p => p.stock <= 10) : allProducts;
 
   document.getElementById('view-container').innerHTML = `
@@ -913,7 +1103,7 @@ function renderInventory() {
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; flex-wrap:wrap; gap:10px;">
         <div>
           <h2>Product Catalog & Stock</h2>
-          <small class="text-muted">${allProducts.length} total items • ${allProducts.filter(p => p.stock <= 10).length} low stock</small>
+          <small class="text-muted">${allProducts.length} products • ${allProducts.filter(p => p.stock <= 10).length} low stock • IndexedDB</small>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="pill-btn ${showLowStockOnly ? 'active' : ''}" onclick="toggleLowStockFilter()">⚠️ Low Stock Only</button>
@@ -931,7 +1121,10 @@ function renderInventory() {
                 <td>
                   <div class="inv-prod-cell">
                     <img src="${getProductImage(p)}" alt="${p.name}" class="inv-prod-thumb" onerror="this.src='./img-pooja.jpg'">
-                    <strong>${p.name}</strong>
+                    <div>
+                      <strong>${p.name}</strong>
+                      ${p.aroma ? `<div style="font-size:0.74rem; color:var(--muted);">🌸 ${p.aroma}</div>` : ''}
+                    </div>
                   </div>
                 </td>
                 <td><code>${p.barcode}</code></td>
@@ -949,13 +1142,46 @@ function renderInventory() {
       </div>
     </div>
 
+    <!-- Pooja Kit Bundles Management -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+        <div>
+          <h3>🪔 Festival & Pooja Kit Bundles</h3>
+          <small class="text-muted">One-tap combo packs that automatically deduct component stock on sale</small>
+        </div>
+        <button class="btn-secondary" onclick="createQuickPoojaKit()">+ Create Custom Pooja Kit</button>
+      </div>
+      <div class="table-wrapper">
+        <table>
+          <thead><tr><th>Kit Name</th><th>Code</th><th>Included Items</th><th>Bundle Price</th><th>Action</th></tr></thead>
+          <tbody>
+            ${kits.map(k => {
+              const compNames = k.items.map(ci => {
+                const prod = allProducts.find(p => p.id === ci.productId);
+                return prod ? `${prod.name} (x${ci.qty})` : `Item #${ci.productId}`;
+              }).join(', ');
+              return `
+                <tr>
+                  <td><strong>🪔 ${k.name}</strong></td>
+                  <td><code>${k.barcode}</code></td>
+                  <td style="font-size:0.82rem; color:var(--muted);">${compNames}</td>
+                  <td><strong>₹${k.price.toFixed(2)}</strong></td>
+                  <td><button class="pill-btn" style="color:var(--danger);" onclick="deletePoojaKit(${k.id})">🗑️ Remove</button></td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <div id="add-product-modal" class="modal">
       <div class="modal-card">
         <div class="modal-header">
           <h3 id="prod-modal-title">📦 Scan & Add Product</h3>
           <button class="modal-close" onclick="closeProductModal()">×</button>
         </div>
-        <div style="display:flex; flex-direction:column; gap:12px;">
+        <div style="display:flex; flex-direction:column; gap:11px;">
           <input type="hidden" id="edit-prod-id">
           <div>
             <label class="field-label">Barcode / QR Code</label>
@@ -968,15 +1194,21 @@ function renderInventory() {
             <label class="field-label">Product Name *</label>
             <input type="text" id="new-prod-name" class="search-input" style="padding:10px; width:100%;" placeholder="e.g. Special Loban Dhoop">
           </div>
-          <div>
-            <label class="field-label">Category (Auto-assigns Default Image)</label>
-            <select id="new-prod-category" class="search-input" style="padding:10px; width:100%;">
-              <option value="Agarbatti">Agarbatti</option>
-              <option value="Dhoop">Dhoop</option>
-              <option value="Attar">Attar</option>
-              <option value="Camphor">Camphor</option>
-              <option value="Pooja">Pooja Items</option>
-            </select>
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+            <div>
+              <label class="field-label">Category</label>
+              <select id="new-prod-category" class="search-input" style="padding:10px; width:100%;">
+                <option value="Agarbatti">Agarbatti</option>
+                <option value="Dhoop">Dhoop</option>
+                <option value="Attar">Attar</option>
+                <option value="Camphor">Camphor</option>
+                <option value="Pooja">Pooja Items</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label">Fragrance / Note</label>
+              <input type="text" id="new-prod-aroma" class="search-input" style="padding:10px; width:100%;" placeholder="e.g. Chandan, Loban">
+            </div>
           </div>
           <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
             <div>
@@ -988,21 +1220,47 @@ function renderInventory() {
               <input type="number" id="new-prod-stock" class="search-input" style="padding:10px; width:100%;" placeholder="50">
             </div>
           </div>
-          <button class="btn-primary" style="margin-top:8px;" onclick="saveProductForm()">Save Product</button>
+          <div>
+            <label class="field-label">Custom Product Photo (Optional — auto-compressed in IndexedDB)</label>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <img id="prod-photo-preview" src="./img-pooja.jpg" alt="Preview" style="width:46px; height:46px; border-radius:8px; object-fit:cover; border:1px solid var(--border);">
+              <input type="file" accept="image/*" class="search-input" style="padding:7px; font-size:0.82rem;" onchange="handleProductPhotoUpload(this)">
+            </div>
+          </div>
+          <button class="btn-primary" style="margin-top:6px;" onclick="saveProductForm()">Save Product</button>
         </div>
       </div>
     </div>
   `;
 }
 
-window.toggleLowStockFilter = () => {
-  showLowStockOnly = !showLowStockOnly;
-  renderInventory();
+window.handleProductPhotoUpload = (inputEl) => {
+  if (!inputEl.files || !inputEl.files[0]) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const MAX = 240;
+      const scale = Math.min(MAX / img.width, MAX / img.height, 1);
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      pendingProductPhotoDataUrl = canvas.toDataURL('image/jpeg', 0.8);
+      const prev = document.getElementById('prod-photo-preview');
+      if (prev) prev.src = pendingProductPhotoDataUrl;
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(inputEl.files[0]);
 };
+
+window.toggleLowStockFilter = () => { showLowStockOnly = !showLowStockOnly; renderInventory(); };
 
 window.showProductModal = (editId = null) => {
   const modal = document.getElementById('add-product-modal');
   const titleEl = document.getElementById('prod-modal-title');
+  pendingProductPhotoDataUrl = '';
   if (editId) {
     const p = StorageDB.getProducts().find(item => item.id === editId);
     if (!p) return;
@@ -1011,15 +1269,19 @@ window.showProductModal = (editId = null) => {
     document.getElementById('new-prod-barcode').value = p.barcode;
     document.getElementById('new-prod-name').value = p.name;
     document.getElementById('new-prod-category').value = p.category || 'Agarbatti';
+    document.getElementById('new-prod-aroma').value = p.aroma || '';
     document.getElementById('new-prod-price').value = p.price;
     document.getElementById('new-prod-stock').value = p.stock;
+    document.getElementById('prod-photo-preview').src = getProductImage(p);
   } else {
     titleEl.textContent = '📦 Scan & Add Product';
     document.getElementById('edit-prod-id').value = '';
     document.getElementById('new-prod-barcode').value = 'BS-' + Date.now().toString().slice(-5);
     document.getElementById('new-prod-name').value = '';
+    document.getElementById('new-prod-aroma').value = '';
     document.getElementById('new-prod-price').value = '';
     document.getElementById('new-prod-stock').value = '30';
+    document.getElementById('prod-photo-preview').src = './img-agarbatti.jpg';
   }
   modal.classList.add('active');
 };
@@ -1031,20 +1293,24 @@ window.saveProductForm = () => {
   const barcode = document.getElementById('new-prod-barcode').value.trim();
   const name = document.getElementById('new-prod-name').value.trim();
   const category = document.getElementById('new-prod-category').value;
+  const aroma = document.getElementById('new-prod-aroma').value.trim();
   const price = parseFloat(document.getElementById('new-prod-price').value) || 0;
   const stock = parseInt(document.getElementById('new-prod-stock').value, 10) || 0;
-  const image = CATEGORY_IMAGES[category] || './img-pooja.jpg';
 
   if (!name) return showToast('Please enter a product name', 'error');
   const products = StorageDB.getProducts();
 
   if (editId) {
     const idx = products.findIndex(p => String(p.id) === String(editId));
-    if (idx !== -1) products[idx] = { ...products[idx], barcode, name, category, price, stock, image };
+    if (idx !== -1) {
+      const img = pendingProductPhotoDataUrl || products[idx].image || CATEGORY_IMAGES[category] || './img-pooja.jpg';
+      products[idx] = { ...products[idx], barcode, name, category, aroma, price, stock, image: img };
+    }
     showToast('Product updated', 'success');
   } else {
-    products.push({ id: Date.now(), barcode, name, category, price, stock, image });
-    showToast('Product added to inventory', 'success');
+    const img = pendingProductPhotoDataUrl || CATEGORY_IMAGES[category] || './img-pooja.jpg';
+    products.push({ id: Date.now(), barcode, name, category, aroma, price, stock, image: img });
+    showToast('Product added to IndexedDB', 'success');
   }
 
   StorageDB.saveProducts(products);
@@ -1059,7 +1325,99 @@ window.deleteProduct = (id) => {
   showToast('Product removed');
 };
 
-// SALES & REPORTS VIEW (With Re-Print Receipt Button per Invoice)
+window.createQuickPoojaKit = () => {
+  const name = prompt('Pooja Kit Name (e.g. Navratri Durga Pooja Kit):');
+  if (!name || !name.trim()) return;
+  const price = parseFloat(prompt('Bundle Selling Price (₹):') || '0');
+  if (price <= 0) return;
+  const allProducts = StorageDB.getProducts();
+  const defaultIds = allProducts.slice(0, 3).map(p => ({ productId: p.id, qty: 1 }));
+  const kits = StorageDB.getKits();
+  kits.push({
+    id: Date.now(),
+    barcode: 'KIT-' + Date.now().toString().slice(-4),
+    name: name.trim(),
+    price,
+    image: './img-pooja.jpg',
+    items: defaultIds
+  });
+  StorageDB.saveKits(kits);
+  renderInventory();
+  showToast('Pooja Kit created!', 'success');
+};
+
+window.deletePoojaKit = (id) => {
+  if (!confirm('Remove this Pooja Kit bundle?')) return;
+  StorageDB.saveKits(StorageDB.getKits().filter(k => k.id !== id));
+  renderInventory();
+  showToast('Pooja Kit removed');
+};
+
+// =========================================================================
+// FRAGRANCE & DEVOTIONAL NOTES GUIDE VIEW
+// =========================================================================
+function renderFragranceGuide() {
+  const notes = [
+    {
+      title: 'Chandan (Mysore Sandalwood)',
+      mood: 'Calm • Meditation • Cooling',
+      desc: 'Sacred woody aroma ideal for daily morning pooja, tilak, and tranquil focus.',
+      img: './img-attar.jpg',
+      filterCat: 'Attar'
+    },
+    {
+      title: 'Sambrani & Benzoin Loban',
+      mood: 'Purifying • Vastu Cleansing',
+      desc: 'Traditional resin smoke used during evening Sandhya aarti and Griha Pravesh.',
+      img: './img-dhoop.jpg',
+      filterCat: 'Dhoop'
+    },
+    {
+      title: 'Shahi Gulab (Damask Rose)',
+      mood: 'Devotion • Festive Warmth',
+      desc: 'Sweet floral fragrance favored for Devi pooja, weddings, and welcoming guests.',
+      img: './img-agarbatti.jpg',
+      filterCat: 'Agarbatti'
+    },
+    {
+      title: 'Bhimseni Kapoor (Pure Camphor)',
+      mood: 'Clarity • Positive Energy',
+      desc: 'Clean-burning natural camphor for aarti flames and air purification.',
+      img: './img-camphor.jpg',
+      filterCat: 'Camphor'
+    }
+  ];
+
+  document.getElementById('view-container').innerHTML = `
+    <div class="card">
+      <h2>🌸 Fragrance & Devotional Aroma Guide</h2>
+      <p class="text-muted" style="margin-top:4px;">Help customers choose the right attar, agarbatti, dhoop, or pooja samagri by mood and ritual.</p>
+    </div>
+    <div class="fragrance-grid">
+      ${notes.map(n => `
+        <div class="fragrance-card">
+          <div class="fragrance-header">
+            <img src="${n.img}" alt="${n.title}" class="fragrance-thumb">
+            <div>
+              <h3 style="font-size:1rem;">${n.title}</h3>
+              <span class="fragrance-tag">${n.mood}</span>
+            </div>
+          </div>
+          <p style="font-size:0.86rem; color:var(--muted); line-height:1.45;">${n.desc}</p>
+          <button class="btn-primary" style="margin-top:auto; padding:9px 12px; font-size:0.85rem;" onclick="openPosWithCategory('${n.filterCat}')">Browse ${n.filterCat} in POS →</button>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+window.openPosWithCategory = (cat) => {
+  selectedCategory = cat;
+  currentView = 'billing';
+  renderCurrentView();
+};
+
+// SALES & REPORTS VIEW
 function renderAnalytics() {
   const sales = StorageDB.getSales().slice().reverse();
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -1119,7 +1477,7 @@ window.exportSalesCsv = () => {
   showToast('Sales CSV downloaded', 'success');
 };
 
-// UDHAAR LEDGER VIEW
+// UDHAAR PASSBOOK & MONTHLY REFILL REMINDERS VIEW
 function renderCustomers() {
   const custs = StorageDB.getCustomers();
   const totalDue = custs.reduce((s, c) => s + (c.balance || 0), 0);
@@ -1128,10 +1486,10 @@ function renderCustomers() {
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
         <div>
-          <h2>Udhaar (Store Credit) Ledger</h2>
+          <h2>Udhaar Passbook & Monthly Pooja Refills</h2>
           <p class="text-muted">Total Pending Udhaar: <strong style="color:var(--danger);">₹${totalDue.toFixed(2)}</strong></p>
         </div>
-        <button class="btn-primary" style="width:auto; padding:9px 16px;" onclick="addManualUdhaar()">+ Add Udhaar Entry</button>
+        <button class="btn-primary" style="width:auto; padding:9px 16px;" onclick="addManualUdhaar()">+ Add Customer Entry</button>
       </div>
       <div class="table-wrapper">
         <table>
@@ -1142,11 +1500,12 @@ function renderCustomers() {
                 <td><strong>${c.name}</strong></td>
                 <td style="color:var(--danger); font-weight:700;">₹${c.balance.toFixed(2)}</td>
                 <td style="white-space:nowrap;">
-                  <button class="pill-btn" onclick="recordPartialPayment(${c.id})">💵 Settle / Pay</button>
-                  <button class="pill-btn" onclick="shareWhatsAppReminder('${c.name.replace(/'/g, '')}', ${c.balance})">📲 Remind</button>
+                  <button class="pill-btn" onclick="recordPartialPayment(${c.id})">💵 Settle</button>
+                  <button class="pill-btn" onclick="shareWhatsAppReminder('${c.name.replace(/'/g, '')}', ${c.balance})">📲 Due Alert</button>
+                  <button class="pill-btn" onclick="shareRefillReminder('${c.name.replace(/'/g, '')}')">🪔 Refill Msg</button>
                 </td>
               </tr>
-            `).join('') || '<tr><td colspan="3" style="text-align:center; color:var(--muted); padding:20px;">No pending credit accounts.</td></tr>'}
+            `).join('') || '<tr><td colspan="3" style="text-align:center; color:var(--muted); padding:20px;">No customer accounts yet. Add regular customers for Udhaar or monthly refill alerts.</td></tr>'}
           </tbody>
         </table>
       </div>
@@ -1157,13 +1516,12 @@ function renderCustomers() {
 window.addManualUdhaar = () => {
   const name = prompt('Customer Name & Phone:');
   if (!name || !name.trim()) return;
-  const amt = parseFloat(prompt('Pending Udhaar Amount (₹):') || '0');
-  if (amt <= 0) return;
+  const amt = parseFloat(prompt('Pending Udhaar Amount (₹, enter 0 if adding for monthly refills only):') || '0');
   const custs = StorageDB.getCustomers();
-  custs.push({ id: Date.now(), name: name.trim(), balance: amt });
+  custs.push({ id: Date.now(), name: name.trim(), balance: Math.max(0, amt), lastPurchase: new Date().toISOString() });
   StorageDB.saveCustomers(custs);
   renderCustomers();
-  showToast('Udhaar account added', 'success');
+  showToast('Customer added to passbook', 'success');
 };
 
 window.recordPartialPayment = (id) => {
@@ -1173,8 +1531,9 @@ window.recordPartialPayment = (id) => {
   const paid = parseFloat(prompt(`Enter amount received from ${c.name} (Pending: ₹${c.balance.toFixed(2)}):`, c.balance));
   if (isNaN(paid) || paid <= 0) return;
   if (paid >= c.balance) {
-    StorageDB.saveCustomers(custs.filter(item => item.id !== id));
-    showToast(`Full balance cleared for ${c.name}`, 'success');
+    c.balance = 0;
+    StorageDB.saveCustomers(custs);
+    showToast(`Balance cleared for ${c.name}`, 'success');
   } else {
     c.balance -= paid;
     StorageDB.saveCustomers(custs);
@@ -1184,7 +1543,12 @@ window.recordPartialPayment = (id) => {
 };
 
 window.shareWhatsAppReminder = (name, balance) => {
-  const msg = encodeURIComponent(`Namaste ${name}, gentle reminder from Balaji Sugandhalay regarding your pending store balance of ₹${balance.toFixed(2)}. Dhanyawad!`);
+  const msg = encodeURIComponent(`Namaste ${name}, gentle reminder from Balaji Sugandhalay regarding your pending store balance of ₹${balance.toFixed(2)}. ॥ श्री बालाजी प्रसन्न ॥ Dhanyawad!`);
+  window.open(`https://wa.me/?text=${msg}`, '_blank');
+};
+
+window.shareRefillReminder = (name) => {
+  const msg = encodeURIComponent(`Namaste ${name}! ॥ श्री बालाजी प्रसन्न ॥ It's time for your monthly pooja samagri refill (Agarbatti, Dhoop, Camphor & Ghee Wicks) at Balaji Sugandhalay. Reply with your list for ready packing!`);
   window.open(`https://wa.me/?text=${msg}`, '_blank');
 };
 
@@ -1224,8 +1588,8 @@ function renderBackup() {
     </div>
 
     <div class="card">
-      <h2>💾 Backup & Restore Local Database</h2>
-      <p style="margin:8px 0 16px; color:var(--muted);">Export your products, sales invoices, and Udhaar ledger as a JSON file, or restore from a previous backup.</p>
+      <h2>💾 Backup & Restore IndexedDB Database</h2>
+      <p style="margin:8px 0 16px; color:var(--muted);">Export your products, custom photos, Pooja Kits, invoices, and Udhaar ledger as a JSON file, or restore from a previous backup.</p>
       <div style="display:flex; gap:10px; flex-wrap:wrap;">
         <button class="btn-primary" onclick="downloadBackup()">⬇️ Download JSON Backup</button>
         <label class="btn-secondary" style="display:inline-flex; align-items:center;">
@@ -1253,6 +1617,7 @@ window.saveStoreSettings = () => {
 window.downloadBackup = () => {
   const data = {
     products: StorageDB.getProducts(),
+    kits: StorageDB.getKits(),
     sales: StorageDB.getSales(),
     customers: StorageDB.getCustomers(),
     settings: StorageDB.getSettings()
@@ -1272,10 +1637,11 @@ window.restoreBackup = (inputEl) => {
     try {
       const parsed = JSON.parse(e.target.result);
       if (parsed.products) StorageDB.saveProducts(parsed.products);
+      if (parsed.kits) StorageDB.saveKits(parsed.kits);
       if (parsed.sales) StorageDB.saveSales(parsed.sales);
       if (parsed.customers) StorageDB.saveCustomers(parsed.customers);
       if (parsed.settings) StorageDB.saveSettings(parsed.settings);
-      showToast('Database restored successfully!', 'success');
+      showToast('IndexedDB database restored successfully!', 'success');
       renderBackup();
     } catch (err) {
       showToast('Invalid backup JSON file', 'error');

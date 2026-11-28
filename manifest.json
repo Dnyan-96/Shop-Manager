@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Balaji Sugandhalay POS",
   "short_name": "BalajiPOS",
-  "description": "Offline-First Retail POS & Shop Manager for Balaji Sugandhalay",
+  "description": "Offline-First IndexedDB Retail POS, Pooja Kits & Shop Manager for Balaji Sugandhalay",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
