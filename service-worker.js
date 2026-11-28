@@ -1,4 +1,4 @@
-const CACHE_NAME = 'balaji-pos-cache-v1';
+const CACHE_NAME = 'balaji-sugandhalay-pwa-v7';
 const ASSETS = [
   './',
   './index.html',
@@ -12,8 +12,14 @@ const ASSETS = [
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS).catch(err => console.log('Cache addAll error:', err));
+    caches.open(CACHE_NAME).then(async (cache) => {
+      for (const asset of ASSETS) {
+        try {
+          await cache.add(asset);
+        } catch (err) {
+          console.warn('Pre-cache skipped:', asset);
+        }
+      }
     })
   );
   self.skipWaiting();
@@ -21,11 +27,9 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
-      );
-    })
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    )
   );
   self.clients.claim();
 });

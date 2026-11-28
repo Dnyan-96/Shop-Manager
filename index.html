@@ -4,36 +4,53 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Balaji Sugandhalay - Shop Manager POS</title>
-  
   <link rel="manifest" href="./manifest.json">
   <meta name="theme-color" content="#8b1538">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BalajiPOS">
   <link rel="apple-touch-icon" href="./icon-192.png">
-
   <link rel="stylesheet" href="./style.css">
-  
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 </head>
 <body>
+  <!-- Divine Opening Splash Screen -->
+  <div id="splash-screen" class="splash-overlay" onclick="dismissSplash()">
+    <div class="splash-aura"></div>
+    <div class="splash-particles" id="splash-particles"></div>
+    <div class="splash-content">
+      <div class="splash-logo-ring">
+        <img src="./logo.png" alt="Balaji Sugandhalay" class="splash-logo">
+      </div>
+      <div class="splash-om">॥ श्री बालाजी सुगंधालय ॥</div>
+      <h1 class="splash-title">Balaji Sugandhalay</h1>
+      <p class="splash-subtitle">Pooja Samagri • Attar • Agarbatti • Dhoop</p>
+      <div class="splash-loader-bar"><div class="splash-loader-fill"></div></div>
+      <button type="button" class="splash-sound-btn" id="splash-chime-btn">🔔 Tap for Divine Temple Chime & Enter</button>
+    </div>
+  </div>
+
   <div class="app-layout">
-    <!-- Mobile Header Bar -->
+    <!-- Mobile Header -->
     <header class="mobile-header">
-      <button class="menu-toggle-btn" onclick="toggleSidebar()">
+      <button class="menu-toggle-btn" onclick="toggleSidebar()" aria-label="Menu">
         <span></span><span></span><span></span>
       </button>
-      <div class="mobile-brand-title">Balaji Sugandhalay</div>
+      <div class="mobile-brand-wrap">
+        <img src="./logo.png" alt="Logo" class="mobile-mini-logo">
+        <span class="mobile-brand-title">Balaji Sugandhalay</span>
+      </div>
+      <button class="theme-icon-btn" onclick="toggleTheme()" id="mobile-theme-btn" title="Toggle Theme">🌙</button>
     </header>
 
-    <!-- Overlay for mobile drawer -->
     <div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleSidebar()"></div>
 
-    <!-- Left Sidebar Navigation (Auto-hide on mobile, fixed on desktop) -->
+    <!-- Auto-Hiding Left Sidebar -->
     <aside class="sidebar" id="sidebar">
       <div class="brand">
-        <img src="./logo.png" alt="Logo" class="brand-logo" onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'48\' height=\'48\' viewBox=\'0 0 24 24\'><rect width=\'24\' height=\'24\' fill=\'%238b1538\'/><text x=\'50%\' y=\'55%\' dominant-baseline=\'middle\' text-anchor=\'middle\' fill=\'%23d4a373\' font-size=\'12\' font-weight=\'bold\'>BS</text></svg>';">
+        <img src="./logo.png" alt="Balaji Sugandhalay Logo" class="brand-logo">
         <div class="brand-text">
           <h2>Balaji Sugandhalay</h2>
           <span class="tagline">Shop Manager POS</span>
@@ -47,12 +64,16 @@
         <button class="nav-btn" data-view="backup" onclick="navigateView('backup')">💾 Backup & Restore</button>
       </nav>
       <div class="sidebar-bottom">
+        <div class="sidebar-actions-row">
+          <button class="btn-utility" onclick="playDivineChime()" title="Replay Temple Bell">🔔 Chime</button>
+          <button class="btn-utility" onclick="toggleTheme()" id="desktop-theme-btn">🌙 Dark</button>
+        </div>
         <button id="btn-install" class="btn-install" style="display: none;">📲 Install App</button>
-        <small class="version-tag">v6.0 • Responsive Auto-Hide</small>
+        <small class="version-tag">v7.0 • Offline PWA</small>
       </div>
     </aside>
 
-    <!-- Main View Container -->
+    <!-- Main View -->
     <main class="main-content" id="view-container"></main>
   </div>
 
@@ -69,7 +90,7 @@
     </div>
   </div>
 
-  <!-- UPI QR Code Modal -->
+  <!-- UPI QR Modal -->
   <div id="upi-modal" class="modal">
     <div class="modal-card text-center">
       <div class="modal-header">
@@ -79,12 +100,11 @@
       <div id="upi-qrcode-container" class="upi-box"></div>
       <h2 id="upi-modal-amount" class="upi-amount">₹0.00</h2>
       <p class="text-muted">Scan using Google Pay, PhonePe, Paytm or BHIM</p>
-      <button class="btn-primary" style="margin-top:15px;" onclick="confirmUpiPayment()">Payment Received & Print</button>
+      <button class="btn-primary" style="margin-top:15px; width:100%;" onclick="confirmUpiPayment()">Payment Received & Print</button>
     </div>
   </div>
 
   <div id="print-area"></div>
-
   <script src="./app.js"></script>
 </body>
 </html>
