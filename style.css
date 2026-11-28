@@ -437,30 +437,91 @@ body {
   border-color: var(--primary);
 }
 
+/* Visual Product Grid with Thumbnails */
 .quick-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
-  gap: 9px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
   padding: 12px 14px;
   background: var(--surface-alt);
   border-bottom: 1px solid var(--border);
-  max-height: 180px;
+  max-height: 235px;
   overflow-y: auto;
 }
 
 .quick-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 9px 10px;
+  border-radius: 12px;
+  padding: 8px;
   cursor: pointer;
-  transition: transform 0.12s, border-color 0.15s;
+  transition: transform 0.14s, border-color 0.15s, box-shadow 0.15s;
+  display: flex;
+  flex-direction: column;
 }
 
-.quick-card:hover { border-color: var(--gold); transform: translateY(-2px); }
-.quick-card-title { font-size: 0.82rem; font-weight: 700; margin-bottom: 3px; line-height: 1.25; }
-.quick-card-code { font-size: 0.7rem; color: var(--muted); margin-bottom: 4px; font-family: monospace; }
-.quick-card-meta { display: flex; justify-content: space-between; align-items: center; font-size: 0.82rem; color: var(--primary); font-weight: 700; }
+.quick-card:hover {
+  border-color: var(--gold);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px rgba(139, 21, 56, 0.1);
+}
+
+.quick-card-img-wrap {
+  width: 100%;
+  height: 76px;
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 7px;
+  background: var(--surface-alt);
+  position: relative;
+}
+
+.quick-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.quick-card-cat-tag {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  background: rgba(31, 7, 15, 0.78);
+  color: #ffd97d;
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 5px;
+  text-transform: uppercase;
+}
+
+.quick-card-title { font-size: 0.81rem; font-weight: 700; margin-bottom: 2px; line-height: 1.25; }
+.quick-card-code { font-size: 0.69rem; color: var(--muted); margin-bottom: 5px; font-family: monospace; }
+.quick-card-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.84rem;
+  color: var(--primary);
+  font-weight: 800;
+  margin-top: auto;
+}
+
+.inv-prod-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.inv-prod-thumb {
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
 
 .table-wrapper { flex: 1; overflow-y: auto; }
 table { width: 100%; border-collapse: collapse; }
@@ -508,7 +569,7 @@ th {
   padding: 18px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
 }
 
 .summary-card h3 {
@@ -530,7 +591,7 @@ th {
   align-items: center;
 }
 .discount-row input {
-  width: 75px;
+  width: 72px;
   padding: 5px 8px;
   border-radius: 8px;
   border: 1px solid var(--border);
@@ -702,14 +763,43 @@ th {
   flex-direction: column;
   gap: 8px;
 }
-.file-scan-label {
-  display: block;
-  text-align: center;
-  width: 100%;
-}
-.manual-code-row {
+.file-scan-label { display: block; text-align: center; width: 100%; }
+.manual-code-row { display: flex; gap: 8px; }
+
+/* Rich Thermal Receipt Preview Modal Styling */
+.receipt-modal-card { max-width: 420px; }
+.receipt-paper-toggle {
   display: flex;
   gap: 8px;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+.receipt-preview-scroll {
+  background: #e5e0d8;
+  padding: 16px 10px;
+  border-radius: 12px;
+  max-height: 55vh;
+  overflow-y: auto;
+  display: flex;
+  justify-content: center;
+}
+.thermal-sheet {
+  background: #ffffff;
+  color: #111111;
+  font-family: "Courier New", Courier, monospace;
+  padding: 16px 14px;
+  box-shadow: 0 8px 20px rgba(0,0,0,0.18);
+  border-top: 4px dashed #cbd5e1;
+  border-bottom: 4px dashed #cbd5e1;
+  transition: width 0.2s ease;
+}
+.thermal-sheet.paper-80 { width: 310px; font-size: 12px; }
+.thermal-sheet.paper-58 { width: 230px; font-size: 10.5px; }
+.receipt-actions-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
 }
 
 .field-label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
@@ -757,7 +847,22 @@ th {
 }
 
 @media print {
+  @page { margin: 2mm; }
   body * { visibility: hidden; }
   #print-area, #print-area * { visibility: visible; }
-  #print-area { position: absolute; left: 0; top: 0; width: 78mm; font-family: monospace; font-size: 12px; color: #000; }
+  #print-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 78mm;
+    background: #fff;
+    color: #000;
+    font-family: "Courier New", Courier, monospace;
+    font-size: 12px;
+    padding: 4px;
+  }
+  #print-area.print-58 {
+    width: 56mm;
+    font-size: 10.5px;
+  }
 }

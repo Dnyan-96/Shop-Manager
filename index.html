@@ -72,7 +72,7 @@
           <button class="btn-utility" onclick="toggleTheme()" id="desktop-theme-btn">🌙 Dark</button>
         </div>
         <button id="btn-install" class="btn-install" style="display: none;">📲 Install App</button>
-        <small class="version-tag">v10.0 • Offline PWA</small>
+        <small class="version-tag">v11.0 • Offline PWA</small>
       </div>
     </aside>
 
@@ -91,7 +91,6 @@
         <button class="modal-close" onclick="closeScanner()">×</button>
       </div>
 
-      <!-- Camera Selection & Torch Controls -->
       <div class="scanner-controls-bar">
         <select id="camera-select" class="search-input scanner-select" onchange="switchCamera(this.value)">
           <option value="">Default Rear Camera</option>
@@ -106,7 +105,6 @@
 
       <div id="scanner-status" class="scanner-status-pill">Initializing camera...</div>
 
-      <!-- Scan from Image File Fallback + Manual Test Entry -->
       <div class="scanner-fallback-box">
         <label class="btn-secondary file-scan-label">
           🖼️ Scan from Photo / Image
@@ -134,6 +132,30 @@
       <p class="text-muted" id="upi-vpa-display">UPI ID: balajisugandhalay@upi</p>
       <p class="text-muted" style="margin-top:4px;">Scan using Google Pay, PhonePe, Paytm or BHIM</p>
       <button class="btn-primary" style="margin-top:15px; width:100%;" onclick="confirmUpiPayment()">✅ Payment Received & Print</button>
+    </div>
+  </div>
+
+  <!-- Rich Thermal Receipt Preview & Print Modal -->
+  <div id="receipt-modal" class="modal">
+    <div class="modal-card receipt-modal-card">
+      <div class="modal-header">
+        <div>
+          <h3>🧾 Invoice Receipt</h3>
+          <small class="text-muted" id="receipt-paper-label">80mm Thermal Format</small>
+        </div>
+        <button class="modal-close" onclick="closeReceiptModal()">×</button>
+      </div>
+      <div class="receipt-paper-toggle">
+        <button type="button" class="pill-btn active" id="paper-80-btn" onclick="setReceiptPaper('80mm')">80mm Thermal</button>
+        <button type="button" class="pill-btn" id="paper-58-btn" onclick="setReceiptPaper('58mm')">58mm Mini</button>
+      </div>
+      <div class="receipt-preview-scroll">
+        <div id="receipt-preview-body" class="thermal-sheet paper-80"></div>
+      </div>
+      <div class="receipt-actions-grid">
+        <button type="button" class="btn-primary" onclick="triggerSystemPrint()">🖨️ Print Receipt</button>
+        <button type="button" class="btn-secondary" onclick="shareReceiptWhatsApp()">📲 WhatsApp Bill</button>
+      </div>
     </div>
   </div>
 

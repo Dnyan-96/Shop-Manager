@@ -1,4 +1,4 @@
-const CACHE_NAME = 'balaji-sugandhalay-pwa-v10';
+const CACHE_NAME = 'balaji-sugandhalay-pwa-v11';
 const ASSETS = [
   './',
   './index.html',
@@ -7,7 +7,12 @@ const ASSETS = [
   './manifest.json',
   './logo.png',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './img-agarbatti.jpg',
+  './img-dhoop.jpg',
+  './img-attar.jpg',
+  './img-camphor.jpg',
+  './img-pooja.jpg'
 ];
 
 self.addEventListener('install', (e) => {

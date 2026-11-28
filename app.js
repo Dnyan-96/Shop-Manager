@@ -5,6 +5,21 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+// Category Default Product Images Map
+const CATEGORY_IMAGES = {
+  Agarbatti: './img-agarbatti.jpg',
+  Dhoop: './img-dhoop.jpg',
+  Attar: './img-attar.jpg',
+  Camphor: './img-camphor.jpg',
+  Pooja: './img-pooja.jpg'
+};
+
+function getProductImage(product) {
+  if (product && product.image && product.image.trim() !== '') return product.image;
+  const cat = (product && product.category) ? product.category : 'Pooja';
+  return CATEGORY_IMAGES[cat] || './img-pooja.jpg';
+}
+
 // Toast Notification Helper
 function showToast(msg, type = 'info') {
   const container = document.getElementById('toast-container');
@@ -42,7 +57,7 @@ function playScanBeep() {
   } catch (e) {}
 }
 
-// Divine Temple Bell Chime Synthesizer (Web Audio API - 100% Offline)
+// Divine Temple Bell Chime Synthesizer
 function playDivineChime() {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -95,17 +110,21 @@ const StorageDB = {
     const data = localStorage.getItem('bs_products');
     if (!data) {
       const defaults = [
-        { id: 1, barcode: '101', name: 'Balaji Chandan Agarbatti 250g', category: 'Agarbatti', price: 130, stock: 45 },
-        { id: 2, barcode: '102', name: 'Zed Black Rose Agarbatti 120g', category: 'Agarbatti', price: 70, stock: 60 },
-        { id: 3, barcode: '103', name: 'Pure Sandalwood Attar 10ml', category: 'Attar', price: 320, stock: 15 },
-        { id: 4, barcode: '104', name: 'Shahi Gulab Dhoop Cones (30 pcs)', category: 'Dhoop', price: 90, stock: 35 },
-        { id: 5, barcode: '105', name: 'Mangaldeep Camphor Tablets 100g', category: 'Camphor', price: 85, stock: 50 },
-        { id: 6, barcode: '106', name: 'Pure Cow Ghee Diya Wicks (Pack of 50)', category: 'Pooja', price: 160, stock: 30 }
+        { id: 1, barcode: '101', name: 'Balaji Chandan Agarbatti 250g', category: 'Agarbatti', price: 130, stock: 45, image: './img-agarbatti.jpg' },
+        { id: 2, barcode: '102', name: 'Zed Black Rose Agarbatti 120g', category: 'Agarbatti', price: 70, stock: 60, image: './img-agarbatti.jpg' },
+        { id: 3, barcode: '103', name: 'Pure Sandalwood Attar 10ml', category: 'Attar', price: 320, stock: 15, image: './img-attar.jpg' },
+        { id: 4, barcode: '104', name: 'Shahi Gulab Dhoop Cones (30 pcs)', category: 'Dhoop', price: 90, stock: 35, image: './img-dhoop.jpg' },
+        { id: 5, barcode: '105', name: 'Mangaldeep Camphor Tablets 100g', category: 'Camphor', price: 85, stock: 50, image: './img-camphor.jpg' },
+        { id: 6, barcode: '106', name: 'Pure Cow Ghee Diya Wicks (Pack of 50)', category: 'Pooja', price: 160, stock: 30, image: './img-pooja.jpg' },
+        { id: 7, barcode: '107', name: 'Sambrani Loban Dhoop Cups (12 pcs)', category: 'Dhoop', price: 110, stock: 40, image: './img-dhoop.jpg' },
+        { id: 8, barcode: '108', name: 'Ashtagandha Chandan & Kumkum Pack', category: 'Pooja', price: 65, stock: 55, image: './img-pooja.jpg' }
       ];
       localStorage.setItem('bs_products', JSON.stringify(defaults));
       return defaults;
     }
-    return JSON.parse(data);
+    const parsed = JSON.parse(data);
+    // Backfill default category image for existing items without an image
+    return parsed.map(p => ({ ...p, image: p.image || getProductImage(p) }));
   },
   saveProducts(products) { localStorage.setItem('bs_products', JSON.stringify(products)); },
   getSales() { return JSON.parse(localStorage.getItem('bs_sales') || '[]'); },
@@ -118,7 +137,9 @@ const StorageDB = {
       tagline: 'Pooja Samagri • Attar • Agarbatti',
       phone: '',
       address: '',
-      upiId: 'balajisugandhalay@upi'
+      gstin: '',
+      upiId: 'balajisugandhalay@upi',
+      footerNote: '॥ श्री बालाजी प्रसन्न ॥ Thank You! Visit Again'
     }));
   },
   saveSettings(settings) { localStorage.setItem('bs_settings', JSON.stringify(settings)); }
@@ -126,6 +147,7 @@ const StorageDB = {
 
 let cart = [];
 let discountPercent = 0;
+let includeGst = false;
 let currentView = 'billing';
 let selectedCategory = 'ALL';
 let searchQuery = '';
@@ -136,6 +158,8 @@ let torchOn = false;
 let deferredPrompt = null;
 let activeScanTarget = null;
 let showLowStockOnly = false;
+let lastCompletedSale = null;
+let receiptPaperSize = '80mm';
 
 function toggleSidebar() {
   const sidebar = document.getElementById('sidebar');
@@ -179,7 +203,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   initSplashParticles();
   playDivineChime();
-  setTimeout(dismissSplash, 2800);
+  setTimeout(dismissSplash, 2600);
 
   const btn = document.getElementById('btn-install');
   if (btn) {
@@ -219,8 +243,8 @@ function renderBilling() {
         <div class="category-pills">
           <button class="pill-btn ${selectedCategory==='ALL'?'active':''}" onclick="filterItems('ALL', this)">All</button>
           <button class="pill-btn ${selectedCategory==='Agarbatti'?'active':''}" onclick="filterItems('Agarbatti', this)">Agarbatti</button>
-          <button class="pill-btn ${selectedCategory==='Attar'?'active':''}" onclick="filterItems('Attar', this)">Attar</button>
           <button class="pill-btn ${selectedCategory==='Dhoop'?'active':''}" onclick="filterItems('Dhoop', this)">Dhoop</button>
+          <button class="pill-btn ${selectedCategory==='Attar'?'active':''}" onclick="filterItems('Attar', this)">Attar</button>
           <button class="pill-btn ${selectedCategory==='Camphor'?'active':''}" onclick="filterItems('Camphor', this)">Camphor</button>
           <button class="pill-btn ${selectedCategory==='Pooja'?'active':''}" onclick="filterItems('Pooja', this)">Pooja Items</button>
         </div>
@@ -245,7 +269,10 @@ function renderBilling() {
         <div class="summary-card">
           <h3>
             <span>Invoice Summary</span>
-            ${cart.length > 0 ? `<button class="pill-btn" style="font-size:0.75rem; color:var(--danger);" onclick="clearCart()">Clear</button>` : ''}
+            <div style="display:flex; gap:6px;">
+              ${lastCompletedSale ? `<button class="pill-btn" style="font-size:0.74rem;" onclick="openReceiptPreview(lastCompletedSale)">🧾 Last Bill</button>` : ''}
+              ${cart.length > 0 ? `<button class="pill-btn" style="font-size:0.74rem; color:var(--danger);" onclick="clearCart()">Clear</button>` : ''}
+            </div>
           </h3>
           <div class="summary-line"><span>Total Items:</span><strong id="sum-items">0</strong></div>
           <div class="summary-line"><span>Subtotal:</span><strong id="sum-subtotal">₹0.00</strong></div>
@@ -255,6 +282,13 @@ function renderBilling() {
               <input type="number" min="0" max="100" id="discount-input" value="${discountPercent}" oninput="updateDiscount(this.value)">
               <span>%</span>
             </div>
+          </div>
+          <div class="summary-line">
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+              <input type="checkbox" ${includeGst ? 'checked' : ''} onchange="toggleGst(this.checked)">
+              <span>Add GST (5%)</span>
+            </label>
+            <strong id="sum-gst">₹0.00</strong>
           </div>
           <div class="pay-modes-grid">
             <button class="pay-mode-btn ${selectedPayMode==='CASH'?'active':''}" onclick="setPayMode('CASH', this)">Cash</button>
@@ -296,9 +330,15 @@ function updateDiscount(val) {
   updateCartUI();
 }
 
+function toggleGst(checked) {
+  includeGst = checked;
+  updateCartUI();
+}
+
 function clearCart() {
   cart = [];
   discountPercent = 0;
+  includeGst = false;
   renderBilling();
 }
 
@@ -314,12 +354,16 @@ function renderQuickGrid() {
   });
 
   if (items.length === 0) {
-    grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; color:var(--muted); font-size:0.85rem; padding:12px;">No matching items found. Press Enter or Scan to add new barcode.</div>`;
+    grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; color:var(--muted); font-size:0.85rem; padding:14px;">No matching items found. Press Enter or Scan to add new barcode.</div>`;
     return;
   }
 
   grid.innerHTML = items.map(p => `
     <div class="quick-card" onclick="addItemById(${p.id})">
+      <div class="quick-card-img-wrap">
+        <img src="${getProductImage(p)}" alt="${p.name}" class="quick-card-img" onerror="this.src='./img-pooja.jpg'">
+        <span class="quick-card-cat-tag">${p.category || 'Pooja'}</span>
+      </div>
       <div class="quick-card-title">${p.name}</div>
       <div class="quick-card-code">#${p.barcode}</div>
       <div class="quick-card-meta">
@@ -355,16 +399,13 @@ function addItemById(id) {
   }
 }
 
-// Smart Barcode/Query Lookup with Auto-Prompt for Unknown Barcodes
 function handleScannedOrTypedCode(rawCode) {
   const code = String(rawCode).trim();
   if (!code) return;
   const q = code.toLowerCase();
   const products = StorageDB.getProducts();
 
-  // 1. Exact barcode match (case-insensitive)
   let p = products.find(item => String(item.barcode).trim().toLowerCase() === q);
-  // 2. Partial name or barcode match
   if (!p) {
     p = products.find(item => item.name.toLowerCase().includes(q) || String(item.barcode).toLowerCase().includes(q));
   }
@@ -373,7 +414,6 @@ function handleScannedOrTypedCode(rawCode) {
     addToCart(p);
     showToast(`Added: ${p.name} (₹${p.price})`, 'success');
   } else {
-    // Open Quick Add Modal so the cashier can register the new barcode immediately
     openQuickAddModal(code);
   }
 }
@@ -403,7 +443,15 @@ window.saveQuickAddProduct = () => {
   }
 
   const products = StorageDB.getProducts();
-  const newProd = { id: Date.now(), barcode, name, category, price, stock };
+  const newProd = {
+    id: Date.now(),
+    barcode,
+    name,
+    category,
+    price,
+    stock,
+    image: CATEGORY_IMAGES[category] || './img-pooja.jpg'
+  };
   products.push(newProd);
   StorageDB.saveProducts(products);
   closeQuickAddModal();
@@ -415,25 +463,33 @@ window.saveQuickAddProduct = () => {
 function addToCart(p) {
   const existing = cart.find(i => i.id === p.id);
   if (existing) existing.qty += 1;
-  else cart.push({ id: p.id, name: p.name, price: p.price, qty: 1 });
+  else cart.push({ id: p.id, name: p.name, price: p.price, qty: 1, image: getProductImage(p) });
   updateCartUI();
 }
 
 function getNetTotal() {
   const subtotal = cart.reduce((s, i) => s + (i.price * i.qty), 0);
   const discountAmt = subtotal * (discountPercent / 100);
-  return { subtotal, discountAmt, total: Math.max(0, subtotal - discountAmt) };
+  const taxable = Math.max(0, subtotal - discountAmt);
+  const gstAmt = includeGst ? taxable * 0.05 : 0;
+  const total = taxable + gstAmt;
+  return { subtotal, discountAmt, gstAmt, total };
 }
 
 function updateCartUI() {
   const tbody = document.getElementById('cart-rows');
   if (!tbody) return;
   if (cart.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:28px;">Tap any item above or scan barcode to start billing.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:28px;">Tap any product card above or scan barcode to start billing.</td></tr>`;
   } else {
     tbody.innerHTML = cart.map((i, idx) => `
       <tr>
-        <td><strong>${i.name}</strong></td>
+        <td>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <img src="${i.image || './img-pooja.jpg'}" alt="" style="width:30px; height:30px; border-radius:6px; object-fit:cover; flex-shrink:0;">
+            <strong>${i.name}</strong>
+          </div>
+        </td>
         <td>
           <div class="qty-stepper">
             <button type="button" onclick="stepCartQty(${idx}, -1)">−</button>
@@ -447,10 +503,11 @@ function updateCartUI() {
       </tr>
     `).join('');
   }
-  const { subtotal, total } = getNetTotal();
+  const { subtotal, gstAmt, total } = getNetTotal();
   const items = cart.reduce((s, i) => s + i.qty, 0);
   document.getElementById('sum-items').textContent = items;
   document.getElementById('sum-subtotal').textContent = '₹' + subtotal.toFixed(2);
+  document.getElementById('sum-gst').textContent = '₹' + gstAmt.toFixed(2);
   document.getElementById('sum-total').textContent = '₹' + total.toFixed(2);
   document.getElementById('btn-checkout').disabled = cart.length === 0;
   const upiBtn = document.getElementById('btn-upi-show');
@@ -465,9 +522,7 @@ window.stepCartQty = (idx, delta) => {
 };
 window.removeCartItem = (idx) => { cart.splice(idx, 1); updateCartUI(); };
 
-// =========================================================================
-// FIXED & UPGRADED 1D BARCODE + 2D QR SCANNER (Html5Qrcode)
-// =========================================================================
+// 1D BARCODE + 2D QR SCANNER
 function getSupportedBarcodeFormats() {
   if (typeof Html5QrcodeSupportedFormats === 'undefined') return undefined;
   return [
@@ -486,7 +541,6 @@ function getSupportedBarcodeFormats() {
 }
 
 function getScannerConfig() {
-  // Rectangular viewfinder works reliably for wide 1D product barcodes AND square QR codes
   return {
     fps: 15,
     qrbox: (viewfinderWidth, viewfinderHeight) => {
@@ -496,9 +550,7 @@ function getScannerConfig() {
     },
     aspectRatio: 1.333,
     disableFlip: false,
-    experimentalFeatures: {
-      useBarCodeDetectorIfSupported: true
-    }
+    experimentalFeatures: { useBarCodeDetectorIfSupported: true }
   };
 }
 
@@ -531,7 +583,6 @@ window.openScanner = async (target = 'pos') => {
     return;
   }
 
-  // Stop any previous active instance cleanly before starting
   if (html5QrScanner && isScanning) {
     try { await html5QrScanner.stop(); } catch (e) {}
     isScanning = false;
@@ -545,7 +596,6 @@ window.openScanner = async (target = 'pos') => {
     const camSelect = document.getElementById('camera-select');
     if (devices && devices.length > 0) {
       camSelect.innerHTML = devices.map((d, i) => `<option value="${d.id}">${d.label || 'Camera ' + (i + 1)}</option>`).join('');
-      // Prefer back/environment camera on mobile devices
       const backCam = devices.find(d => /back|rear|environment/i.test(d.label));
       const chosenId = backCam ? backCam.id : devices[devices.length - 1].id;
       camSelect.value = chosenId;
@@ -573,8 +623,6 @@ async function startCameraStream(cameraIdOrConstraints) {
     );
     isScanning = true;
     statusEl.textContent = 'Align 1D barcode or QR code inside the red scan line';
-
-    // Check if camera supports flashlight/torch
     try {
       const caps = html5QrScanner.getRunningTrackCameraCapabilities();
       if (caps && caps.torchFeature && caps.torchFeature().isSupported()) {
@@ -666,27 +714,110 @@ window.showUpiQr = () => {
 window.closeUpiModal = () => document.getElementById('upi-modal').classList.remove('active');
 window.confirmUpiPayment = () => { closeUpiModal(); proceedCheckout(); };
 
+// =========================================================================
+// IMPROVED THERMAL RECEIPT GENERATOR, PREVIEW & PRINT SYSTEM
+// =========================================================================
+function buildThermalReceiptHtml(sale) {
+  const settings = StorageDB.getSettings();
+  const totalQty = sale.items.reduce((sum, i) => sum + i.qty, 0);
+  const upiId = settings.upiId || 'balajisugandhalay@upi';
+
+  return `
+    <div style="text-align:center; border-bottom:1.5px solid #000; padding-bottom:6px; margin-bottom:6px;">
+      <div style="font-size:10px; letter-spacing:1px;">॥ श्री बालाजी प्रसन्न ॥</div>
+      <div style="font-size:16px; font-weight:900; letter-spacing:0.5px; margin-top:2px;">${settings.shopName || 'BALAJI SUGANDHALAY'}</div>
+      <div style="font-size:10.5px; margin-top:2px;">${settings.tagline || 'Pooja Samagri • Attar • Agarbatti'}</div>
+      ${settings.address ? `<div style="font-size:10px; margin-top:1px;">${settings.address}</div>` : ''}
+      ${settings.phone ? `<div style="font-size:10px;">Ph: ${settings.phone}</div>` : ''}
+      ${settings.gstin ? `<div style="font-size:10px;">GSTIN: ${settings.gstin}</div>` : ''}
+    </div>
+
+    <div style="font-size:10.5px; line-height:1.45; margin-bottom:6px;">
+      <div style="display:flex; justify-content:space-between;">
+        <span><strong>Bill No:</strong> ${sale.invoiceNumber}</span>
+        <span><strong>Mode:</strong> ${sale.payMode}</span>
+      </div>
+      <div><strong>Date:</strong> ${new Date(sale.date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</div>
+      <div><strong>Customer:</strong> ${sale.customerName || 'Walk-in Retail'}</div>
+    </div>
+
+    <div style="border-top:1px dashed #000; border-bottom:1px dashed #000; padding:4px 0; margin-bottom:4px;">
+      <table style="width:100%; border-collapse:collapse; font-size:10.5px;">
+        <thead>
+          <tr style="border-bottom:1px solid #000;">
+            <th style="text-align:left; padding:2px 0; background:none; color:#000; position:static;">ITEM</th>
+            <th style="text-align:center; padding:2px 4px; background:none; color:#000; position:static;">QTY</th>
+            <th style="text-align:right; padding:2px 4px; background:none; color:#000; position:static;">RATE</th>
+            <th style="text-align:right; padding:2px 0; background:none; color:#000; position:static;">AMT</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${sale.items.map(i => `
+            <tr style="border-bottom:1px dotted #ccc;">
+              <td style="padding:4px 2px 4px 0; color:#000; font-weight:600; vertical-align:top;">${i.name}</td>
+              <td style="padding:4px 4px; text-align:center; color:#000; vertical-align:top;">${i.qty}</td>
+              <td style="padding:4px 4px; text-align:right; color:#000; vertical-align:top;">${Number(i.price).toFixed(0)}</td>
+              <td style="padding:4px 0; text-align:right; color:#000; font-weight:700; vertical-align:top;">${(i.qty * i.price).toFixed(2)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <div style="font-size:11px; line-height:1.5; margin-top:4px;">
+      <div style="display:flex; justify-content:space-between;">
+        <span>Items: ${sale.items.length} (Qty: ${totalQty})</span>
+        <span>Subtotal: ₹${Number(sale.subtotal || sale.total).toFixed(2)}</span>
+      </div>
+      ${sale.discount > 0 ? `
+      <div style="display:flex; justify-content:space-between;">
+        <span>Discount Savings:</span>
+        <span>-₹${Number(sale.discount).toFixed(2)}</span>
+      </div>` : ''}
+      ${sale.gst > 0 ? `
+      <div style="display:flex; justify-content:space-between;">
+        <span>GST (5%):</span>
+        <span>+₹${Number(sale.gst).toFixed(2)}</span>
+      </div>` : ''}
+      <div style="display:flex; justify-content:space-between; font-size:14px; font-weight:900; border-top:1.5px solid #000; border-bottom:1.5px solid #000; padding:5px 0; margin:5px 0;">
+        <span>GRAND TOTAL</span>
+        <span>₹${Number(sale.total).toFixed(2)}</span>
+      </div>
+    </div>
+
+    <div style="text-align:center; margin-top:6px; font-size:10px; line-height:1.4;">
+      <div>UPI Pay ID: <strong>${upiId}</strong></div>
+      <div style="margin-top:3px; font-weight:700;">${settings.footerNote || '॥ श्री बालाजी प्रसन्न ॥ Thank You! Visit Again'}</div>
+      <div style="font-size:9px; color:#444; margin-top:2px;">Goods once sold will not be taken back.</div>
+    </div>
+  `;
+}
+
 function proceedCheckout() {
   if (cart.length === 0) return;
-  const { subtotal, discountAmt, total } = getNetTotal();
+  const { subtotal, discountAmt, gstAmt, total } = getNetTotal();
   const invNum = 'BS-' + Date.now().toString().slice(-6);
   const custName = document.getElementById('cust-name-input')?.value.trim() || 'Walk-in Retail';
   const products = StorageDB.getProducts();
   const sales = StorageDB.getSales();
   const customers = StorageDB.getCustomers();
 
-  sales.push({
+  const saleRecord = {
     id: Date.now(),
     invoiceNumber: invNum,
     date: new Date().toISOString(),
     subtotal,
     discount: discountAmt,
+    gst: gstAmt,
     total,
     payMode: selectedPayMode,
     customerName: custName,
     items: [...cart]
-  });
+  };
+
+  sales.push(saleRecord);
   StorageDB.saveSales(sales);
+  lastCompletedSale = saleRecord;
 
   cart.forEach(item => {
     const p = products.find(prod => prod.id === item.id);
@@ -697,50 +828,82 @@ function proceedCheckout() {
   if (selectedPayMode === 'UDHAAR') {
     const existingCust = customers.find(c => c.name.toLowerCase() === custName.toLowerCase());
     if (existingCust) existingCust.balance += total;
-    else customers.push({ id: Date.now(), name: custName, phone: '', balance: total });
+    else customers.push({ id: Date.now(), name: custName, balance: total });
     StorageDB.saveCustomers(customers);
   }
 
   playDivineChime();
-  printReceipt(invNum, subtotal, discountAmt, total, selectedPayMode);
   cart = [];
   discountPercent = 0;
+  includeGst = false;
   renderBilling();
+  openReceiptPreview(saleRecord, true);
   showToast(`Invoice ${invNum} completed!`, 'success');
 }
 
-function printReceipt(invNum, subtotal, discountAmt, total, payMode) {
-  const settings = StorageDB.getSettings();
+window.openReceiptPreview = (sale, autoPrint = false) => {
+  if (!sale) return;
+  lastCompletedSale = sale;
+  const html = buildThermalReceiptHtml(sale);
+  const previewBody = document.getElementById('receipt-preview-body');
   const printArea = document.getElementById('print-area');
-  printArea.innerHTML = `
-    <div style="text-align:center; margin-bottom:8px;">
-      <h3 style="margin:0; font-size:15px;">${settings.shopName || 'BALAJI SUGANDHALAY'}</h3>
-      <p style="margin:2px 0; font-size:11px;">${settings.tagline || 'Pooja Samagri • Attar • Agarbatti'}</p>
-      ${settings.address ? `<p style="margin:1px 0; font-size:10px;">${settings.address}</p>` : ''}
-      ${settings.phone ? `<p style="margin:1px 0; font-size:10px;">Ph: ${settings.phone}</p>` : ''}
-      <hr style="border:none; border-top:1px dashed #000; margin:6px 0;">
-      <div style="text-align:left; font-size:11px;">
-        <div>Inv: ${invNum}</div>
-        <div>Date: ${new Date().toLocaleString()}</div>
-        <div>Pay Mode: ${payMode}</div>
-      </div>
-      <hr style="border:none; border-top:1px dashed #000; margin:6px 0;">
-    </div>
-    <table style="width:100%; font-size:11px;">
-      ${cart.map(i => `<tr><td>${i.name}<br><small>${i.qty} x ₹${i.price}</small></td><td style="text-align:right;">₹${(i.qty * i.price).toFixed(2)}</td></tr>`).join('')}
-    </table>
-    <hr style="border:none; border-top:1px dashed #000; margin:6px 0;">
-    ${discountAmt > 0 ? `<div style="display:flex; justify-content:space-between; font-size:11px;"><span>Subtotal:</span><span>₹${subtotal.toFixed(2)}</span></div>
-    <div style="display:flex; justify-content:space-between; font-size:11px;"><span>Discount:</span><span>-₹${discountAmt.toFixed(2)}</span></div>` : ''}
-    <div style="display:flex; justify-content:space-between; font-weight:bold; font-size:13px;">
-      <span>TOTAL:</span><span>₹${total.toFixed(2)}</span>
-    </div>
-    <div style="text-align:center; font-size:10px; margin-top:8px;">॥ श्री बालाजी प्रसन्न ॥ Thank You!</div>
-  `;
-  window.print();
-}
+  previewBody.innerHTML = html;
+  printArea.innerHTML = html;
+  setReceiptPaper(receiptPaperSize);
+  document.getElementById('receipt-modal').classList.add('active');
+  if (autoPrint) {
+    setTimeout(() => window.print(), 250);
+  }
+};
 
-// INVENTORY VIEW (Scan & Add, Edit, Delete, Low Stock Filter)
+window.closeReceiptModal = () => document.getElementById('receipt-modal').classList.remove('active');
+
+window.setReceiptPaper = (size) => {
+  receiptPaperSize = size;
+  const previewBody = document.getElementById('receipt-preview-body');
+  const printArea = document.getElementById('print-area');
+  const label = document.getElementById('receipt-paper-label');
+  const b80 = document.getElementById('paper-80-btn');
+  const b58 = document.getElementById('paper-58-btn');
+
+  if (size === '58mm') {
+    previewBody.className = 'thermal-sheet paper-58';
+    printArea.className = 'print-58';
+    if (label) label.textContent = '58mm Mini Thermal Format';
+    if (b58) b58.classList.add('active');
+    if (b80) b80.classList.remove('active');
+  } else {
+    previewBody.className = 'thermal-sheet paper-80';
+    printArea.className = '';
+    if (label) label.textContent = '80mm Standard Thermal Format';
+    if (b80) b80.classList.add('active');
+    if (b58) b58.classList.remove('active');
+  }
+};
+
+window.triggerSystemPrint = () => {
+  window.print();
+};
+
+window.shareReceiptWhatsApp = () => {
+  if (!lastCompletedSale) return;
+  const s = lastCompletedSale;
+  const settings = StorageDB.getSettings();
+  const lines = [
+    `*${settings.shopName || 'BALAJI SUGANDHALAY'}*`,
+    `Bill No: *${s.invoiceNumber}*`,
+    `Date: ${new Date(s.date).toLocaleDateString('en-IN')}`,
+    `Customer: ${s.customerName}`,
+    `------------------------`,
+    ...s.items.map(i => `• ${i.name} x${i.qty} = ₹${(i.qty * i.price).toFixed(2)}`),
+    `------------------------`,
+    `*Grand Total: ₹${Number(s.total).toFixed(2)}* (${s.payMode})`,
+    `॥ श्री बालाजी प्रसन्न ॥ Thank you for shopping with us!`
+  ];
+  window.open(`https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`, '_blank');
+};
+
+// INVENTORY VIEW (With Default & Custom Product Thumbnails)
 function renderInventory() {
   const allProducts = StorageDB.getProducts();
   const products = showLowStockOnly ? allProducts.filter(p => p.stock <= 10) : allProducts;
@@ -760,13 +923,18 @@ function renderInventory() {
       <div class="table-wrapper">
         <table>
           <thead>
-            <tr><th>Barcode</th><th>Item Name</th><th>Category</th><th>Price</th><th>Stock</th><th>Actions</th></tr>
+            <tr><th>Product</th><th>Barcode</th><th>Category</th><th>Price</th><th>Stock</th><th>Actions</th></tr>
           </thead>
           <tbody>
             ${products.map(p => `
               <tr>
+                <td>
+                  <div class="inv-prod-cell">
+                    <img src="${getProductImage(p)}" alt="${p.name}" class="inv-prod-thumb" onerror="this.src='./img-pooja.jpg'">
+                    <strong>${p.name}</strong>
+                  </div>
+                </td>
                 <td><code>${p.barcode}</code></td>
-                <td><strong>${p.name}</strong></td>
                 <td>${p.category || 'General'}</td>
                 <td>₹${p.price.toFixed(2)}</td>
                 <td><span class="badge ${p.stock <= 10 ? 'badge-danger':'badge-success'}">${p.stock} units</span></td>
@@ -801,11 +969,11 @@ function renderInventory() {
             <input type="text" id="new-prod-name" class="search-input" style="padding:10px; width:100%;" placeholder="e.g. Special Loban Dhoop">
           </div>
           <div>
-            <label class="field-label">Category</label>
+            <label class="field-label">Category (Auto-assigns Default Image)</label>
             <select id="new-prod-category" class="search-input" style="padding:10px; width:100%;">
               <option value="Agarbatti">Agarbatti</option>
-              <option value="Attar">Attar</option>
               <option value="Dhoop">Dhoop</option>
+              <option value="Attar">Attar</option>
               <option value="Camphor">Camphor</option>
               <option value="Pooja">Pooja Items</option>
             </select>
@@ -865,16 +1033,17 @@ window.saveProductForm = () => {
   const category = document.getElementById('new-prod-category').value;
   const price = parseFloat(document.getElementById('new-prod-price').value) || 0;
   const stock = parseInt(document.getElementById('new-prod-stock').value, 10) || 0;
+  const image = CATEGORY_IMAGES[category] || './img-pooja.jpg';
 
   if (!name) return showToast('Please enter a product name', 'error');
   const products = StorageDB.getProducts();
 
   if (editId) {
     const idx = products.findIndex(p => String(p.id) === String(editId));
-    if (idx !== -1) products[idx] = { ...products[idx], barcode, name, category, price, stock };
+    if (idx !== -1) products[idx] = { ...products[idx], barcode, name, category, price, stock, image };
     showToast('Product updated', 'success');
   } else {
-    products.push({ id: Date.now(), barcode, name, category, price, stock });
+    products.push({ id: Date.now(), barcode, name, category, price, stock, image });
     showToast('Product added to inventory', 'success');
   }
 
@@ -890,7 +1059,7 @@ window.deleteProduct = (id) => {
   showToast('Product removed');
 };
 
-// SALES & REPORTS VIEW
+// SALES & REPORTS VIEW (With Re-Print Receipt Button per Invoice)
 function renderAnalytics() {
   const sales = StorageDB.getSales().slice().reverse();
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -912,7 +1081,7 @@ function renderAnalytics() {
       </div>
       <div class="table-wrapper">
         <table>
-          <thead><tr><th>Invoice</th><th>Date & Time</th><th>Customer</th><th>Payment</th><th>Amount</th></tr></thead>
+          <thead><tr><th>Invoice</th><th>Date & Time</th><th>Customer</th><th>Payment</th><th>Amount</th><th>Receipt</th></tr></thead>
           <tbody>
             ${sales.map(s => `
               <tr>
@@ -921,14 +1090,20 @@ function renderAnalytics() {
                 <td>${s.customerName || 'Walk-in'}</td>
                 <td><span class="badge ${s.payMode==='UPI'?'badge-success':'badge-danger'}">${s.payMode}</span></td>
                 <td><strong>₹${s.total.toFixed(2)}</strong></td>
+                <td><button class="pill-btn" onclick="reprintInvoiceById(${s.id})">🧾 View / Print</button></td>
               </tr>
-            `).join('') || '<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:20px;">No completed sales yet.</td></tr>'}
+            `).join('') || '<tr><td colspan="6" style="text-align:center; color:var(--muted); padding:20px;">No completed sales yet.</td></tr>'}
           </tbody>
         </table>
       </div>
     </div>
   `;
 }
+
+window.reprintInvoiceById = (id) => {
+  const sale = StorageDB.getSales().find(s => s.id === id);
+  if (sale) openReceiptPreview(sale, false);
+};
 
 window.exportSalesCsv = () => {
   const sales = StorageDB.getSales();
@@ -1018,14 +1193,14 @@ function renderBackup() {
   const settings = StorageDB.getSettings();
   document.getElementById('view-container').innerHTML = `
     <div class="card">
-      <h2 style="margin-bottom:12px;">🏪 Store & UPI QR Settings</h2>
+      <h2 style="margin-bottom:12px;">🏪 Store & Thermal Receipt Settings</h2>
       <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:14px;">
         <div>
-          <label class="field-label">Shop Name (for Receipt)</label>
+          <label class="field-label">Shop Name (Receipt Header)</label>
           <input type="text" id="set-shop-name" class="search-input" style="width:100%;" value="${settings.shopName || 'BALAJI SUGANDHALAY'}">
         </div>
         <div>
-          <label class="field-label">Merchant UPI ID (for Payment QR)</label>
+          <label class="field-label">Merchant UPI ID (QR & Receipt)</label>
           <input type="text" id="set-upi-id" class="search-input" style="width:100%;" value="${settings.upiId || 'balajisugandhalay@upi'}">
         </div>
         <div>
@@ -1033,11 +1208,19 @@ function renderBackup() {
           <input type="text" id="set-phone" class="search-input" style="width:100%;" value="${settings.phone || ''}" placeholder="+91...">
         </div>
         <div>
+          <label class="field-label">GSTIN (Optional)</label>
+          <input type="text" id="set-gstin" class="search-input" style="width:100%;" value="${settings.gstin || ''}" placeholder="27AAAAA0000A1Z5">
+        </div>
+        <div>
           <label class="field-label">Shop Address</label>
           <input type="text" id="set-address" class="search-input" style="width:100%;" value="${settings.address || ''}" placeholder="Main Market...">
         </div>
+        <div>
+          <label class="field-label">Receipt Footer Message</label>
+          <input type="text" id="set-footer" class="search-input" style="width:100%;" value="${settings.footerNote || '॥ श्री बालाजी प्रसन्न ॥ Thank You! Visit Again'}">
+        </div>
       </div>
-      <button class="btn-primary" onclick="saveStoreSettings()">Save Store Settings</button>
+      <button class="btn-primary" onclick="saveStoreSettings()">Save Store & Receipt Settings</button>
     </div>
 
     <div class="card">
@@ -1060,9 +1243,11 @@ window.saveStoreSettings = () => {
     tagline: 'Pooja Samagri • Attar • Agarbatti',
     upiId: document.getElementById('set-upi-id').value.trim() || 'balajisugandhalay@upi',
     phone: document.getElementById('set-phone').value.trim(),
-    address: document.getElementById('set-address').value.trim()
+    gstin: document.getElementById('set-gstin').value.trim(),
+    address: document.getElementById('set-address').value.trim(),
+    footerNote: document.getElementById('set-footer').value.trim() || '॥ श्री बालाजी प्रसन्न ॥ Thank You! Visit Again'
   });
-  showToast('Store & UPI settings saved!', 'success');
+  showToast('Store & Receipt settings saved!', 'success');
 };
 
 window.downloadBackup = () => {
