@@ -32,6 +32,9 @@
     </div>
   </div>
 
+  <!-- Toast Notification Banner -->
+  <div id="toast-container" class="toast-container"></div>
+
   <div class="app-layout">
     <!-- Mobile Header -->
     <header class="mobile-header">
@@ -61,7 +64,7 @@
         <button class="nav-btn" data-view="inventory" onclick="navigateView('inventory')">📦 Inventory & Stock</button>
         <button class="nav-btn" data-view="analytics" onclick="navigateView('analytics')">📊 Sales & Reports</button>
         <button class="nav-btn" data-view="customers" onclick="navigateView('customers')">👥 Udhaar Ledger</button>
-        <button class="nav-btn" data-view="backup" onclick="navigateView('backup')">💾 Backup & Restore</button>
+        <button class="nav-btn" data-view="backup" onclick="navigateView('backup')">⚙️ Settings & Backup</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="sidebar-actions-row">
@@ -69,7 +72,7 @@
           <button class="btn-utility" onclick="toggleTheme()" id="desktop-theme-btn">🌙 Dark</button>
         </div>
         <button id="btn-install" class="btn-install" style="display: none;">📲 Install App</button>
-        <small class="version-tag">v9.0 • Offline PWA</small>
+        <small class="version-tag">v10.0 • Offline PWA</small>
       </div>
     </aside>
 
@@ -77,16 +80,45 @@
     <main class="main-content" id="view-container"></main>
   </div>
 
-  <!-- Camera Scanner Modal -->
+  <!-- Enhanced Barcode & QR Camera Scanner Modal -->
   <div id="scanner-modal" class="modal">
-    <div class="modal-card">
+    <div class="modal-card scanner-modal-card">
       <div class="modal-header">
-        <h3>📷 Scan Barcode / QR Code</h3>
+        <div>
+          <h3>📷 Barcode & QR Scanner</h3>
+          <small class="text-muted" id="scanner-mode-label">Supports EAN-13, UPC, Code-128 & QR</small>
+        </div>
         <button class="modal-close" onclick="closeScanner()">×</button>
       </div>
-      <div id="reader"></div>
-      <p class="scanner-hint">Point your camera at any product barcode or QR code.</p>
-      <button class="btn-secondary" style="width:100%; margin-top:15px;" onclick="closeScanner()">Close Scanner</button>
+
+      <!-- Camera Selection & Torch Controls -->
+      <div class="scanner-controls-bar">
+        <select id="camera-select" class="search-input scanner-select" onchange="switchCamera(this.value)">
+          <option value="">Default Rear Camera</option>
+        </select>
+        <button type="button" id="btn-torch" class="btn-utility scanner-torch-btn" onclick="toggleTorch()" style="display:none;">🔦 Flash</button>
+      </div>
+
+      <div class="reader-wrapper">
+        <div id="reader"></div>
+        <div class="scan-laser-line" id="scan-laser-line"></div>
+      </div>
+
+      <div id="scanner-status" class="scanner-status-pill">Initializing camera...</div>
+
+      <!-- Scan from Image File Fallback + Manual Test Entry -->
+      <div class="scanner-fallback-box">
+        <label class="btn-secondary file-scan-label">
+          🖼️ Scan from Photo / Image
+          <input type="file" id="qr-input-file" accept="image/*" style="display:none;" onchange="scanImageFile(this)">
+        </label>
+        <div class="manual-code-row">
+          <input type="text" id="manual-barcode-entry" class="search-input" style="padding:9px 12px; font-size:0.9rem;" placeholder="Or type barcode manually (e.g. 101)...">
+          <button type="button" class="btn-primary" style="padding:9px 14px; font-size:0.88rem;" onclick="submitManualScan()">Apply</button>
+        </div>
+      </div>
+
+      <button class="btn-secondary" style="width:100%; margin-top:12px;" onclick="closeScanner()">Close Scanner</button>
     </div>
   </div>
 
@@ -99,8 +131,48 @@
       </div>
       <div id="upi-qrcode-container" class="upi-box"></div>
       <h2 id="upi-modal-amount" class="upi-amount">₹0.00</h2>
-      <p class="text-muted">Scan using Google Pay, PhonePe, Paytm or BHIM</p>
-      <button class="btn-primary" style="margin-top:15px; width:100%;" onclick="confirmUpiPayment()">Payment Received & Print</button>
+      <p class="text-muted" id="upi-vpa-display">UPI ID: balajisugandhalay@upi</p>
+      <p class="text-muted" style="margin-top:4px;">Scan using Google Pay, PhonePe, Paytm or BHIM</p>
+      <button class="btn-primary" style="margin-top:15px; width:100%;" onclick="confirmUpiPayment()">✅ Payment Received & Print</button>
+    </div>
+  </div>
+
+  <!-- Quick Add Unknown Barcode Modal (from POS Scan) -->
+  <div id="quick-add-modal" class="modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>🆕 New Barcode Detected</h3>
+        <button class="modal-close" onclick="closeQuickAddModal()">×</button>
+      </div>
+      <p class="text-muted" style="margin-bottom:12px;">Barcode <strong id="qa-barcode-text"></strong> is not in your catalog yet. Add it now and add to bill:</p>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <input type="hidden" id="qa-barcode">
+        <div>
+          <label class="field-label">Product Name *</label>
+          <input type="text" id="qa-name" class="search-input" style="padding:10px; width:100%;" placeholder="e.g. Mysore Sandal Agarbatti">
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div>
+            <label class="field-label">Category</label>
+            <select id="qa-category" class="search-input" style="padding:10px; width:100%;">
+              <option value="Agarbatti">Agarbatti</option>
+              <option value="Attar">Attar</option>
+              <option value="Dhoop">Dhoop</option>
+              <option value="Camphor">Camphor</option>
+              <option value="Pooja">Pooja Items</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">Selling Price (₹) *</label>
+            <input type="number" id="qa-price" class="search-input" style="padding:10px; width:100%;" placeholder="120">
+          </div>
+        </div>
+        <div>
+          <label class="field-label">Opening Stock</label>
+          <input type="number" id="qa-stock" class="search-input" style="padding:10px; width:100%;" value="25">
+        </div>
+        <button class="btn-primary" style="margin-top:6px;" onclick="saveQuickAddProduct()">Save & Add to Bill</button>
+      </div>
     </div>
   </div>
 
